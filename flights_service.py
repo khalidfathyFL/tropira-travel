@@ -17,6 +17,7 @@ from datetime import date, timedelta
 
 from fast_flights import FlightQuery, FlightsNotFound, Passengers, Query, create_query, fetch_flights_html
 from fast_flights.integrations import BrightData
+from primp import Client
 from selectolax.lexbor import LexborHTMLParser
 
 CACHE_TTL_SECONDS = 600
@@ -136,6 +137,31 @@ class Search:
 
 _cache: dict[str, tuple[float, list]] = {}
 
+FLIGHTS_URL = "https://www.google.com/travel/flights"
+# Pre-accepted consent cookie (same value the fli project uses): EU/EEA and some cloud IPs
+# otherwise get a consent page or a page without results. Override with GOOGLE_SOCS_COOKIE.
+SOCS_COOKIE = os.getenv(
+    "GOOGLE_SOCS_COOKIE",
+    "CAISNQgQEitib3FfaWRlbnRpdHlmcm9udGVuZHVpc2VydmVyXzIwMjQwMzE3LjA5X3AwGgJlbiADGgYIgLC_rwY",
+)
+
+
+def _fetch_html(q: "SelectionQuery", integration) -> str:
+    """Fetch the Google Flights page; uses fast-flights' integration (e.g. Bright Data) when configured."""
+    if integration is not None:
+        return fetch_flights_html(q, proxy=os.getenv("FLIGHTS_PROXY"), fetch_integration=integration)
+    client = Client(
+        impersonate="chrome_145", impersonate_os="macos", referer=True, cookie_store=True,
+        proxy=os.getenv("FLIGHTS_PROXY"), cookies={"SOCS": SOCS_COOKIE} if SOCS_COOKIE else None,
+    )
+    params = q.params()
+    # Country for Google's point of sale. Unset = Google decides from the visitor's IP (best locally);
+    # cloud hosts default to US because their IPs carry no useful location.
+    country = os.getenv("GOOGLE_COUNTRY") or ("US" if os.getenv("VERCEL") == "1" else "")
+    if country:
+        params["gl"] = country
+    return client.get(FLIGHTS_URL, params=params).text
+
 
 def _fetch_payload(q: SelectionQuery) -> list:
     """Fetch the page and return Google's raw results array, with retries and caching."""
@@ -148,7 +174,7 @@ def _fetch_payload(q: SelectionQuery) -> list:
     last_error: Exception | None = None
     for attempt in range(RETRIES):
         try:
-            html = fetch_flights_html(q, proxy=os.getenv("FLIGHTS_PROXY"), fetch_integration=integration)
+            html = _fetch_html(q, integration)
             script = next(
                 (s for s in LexborHTMLParser(html).css("script") if s.attributes.get("class") == "ds:1"),
                 None,
