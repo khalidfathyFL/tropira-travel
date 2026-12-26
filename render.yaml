@@ -1,0 +1,16 @@
+# One-click API hosting on Render (free plan; the service sleeps after ~15 min idle).
+services:
+  - type: web
+    name: tropira-travel-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: PUBLIC_MODE
+        value: "1"
+      - key: ALLOWED_ORIGINS
+        value: https://khalidfathyfl.github.io

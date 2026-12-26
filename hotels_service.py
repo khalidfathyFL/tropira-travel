@@ -1,0 +1,158 @@
+"""Google Hotels search built on `stays` (unofficial Google Hotels client).
+
+stays validates currency against a short list (no EGP, AED, SAR...), but Google
+accepts any ISO code: the code is only ever written into the request as text.
+We build the filters with an allowed currency, then swap in the real code.
+"""
+
+import time
+from datetime import date
+from types import SimpleNamespace
+
+from stays import Currency, DateRange, GuestInfo, HotelSearchFilters, Location, MinGuestRating, SearchHotels, SortBy
+from stays.search.hotels import RPC_ID, parse_detail_response
+
+CACHE_TTL_SECONDS = 600
+_cache: dict[tuple, tuple[float, object]] = {}
+_client: SearchHotels | None = None
+
+SORTS = {"relevance": "RELEVANCE", "price": "LOWEST_PRICE", "rating": "HIGHEST_RATING", "reviews": "MOST_REVIEWED"}
+AMENITY_LABELS = {
+    "WIFI": "Free Wi-Fi", "FREE_WIFI": "Free Wi-Fi", "POOL": "Pool", "INDOOR_POOL": "Indoor pool", "OUTDOOR_POOL": "Outdoor pool",
+    "GYM": "Gym", "FITNESS_CENTER": "Gym", "SPA": "Spa", "PARKING": "Parking", "FREE_PARKING": "Free parking",
+    "BREAKFAST": "Breakfast", "FREE_BREAKFAST": "Free breakfast", "RESTAURANT": "Restaurant", "BAR": "Bar",
+    "ROOM_SERVICE": "Room service", "AIRPORT_SHUTTLE": "Airport shuttle", "BEACH_ACCESS": "Beach access",
+    "AIR_CONDITIONING": "Air-conditioned", "PET_FRIENDLY": "Pet-friendly", "KID_FRIENDLY": "Kid-friendly",
+    "ALL_INCLUSIVE": "All-inclusive", "ACCESSIBLE": "Accessible", "KITCHEN": "Kitchen", "LAUNDRY": "Laundry",
+}
+RATINGS = {3.5: MinGuestRating.THREE_FIVE_PLUS, 4.0: MinGuestRating.FOUR_ZERO_PLUS, 4.5: MinGuestRating.FOUR_FIVE_PLUS}
+CANCELLATION_LABELS = {"free_until": "Free cancellation", "free": "Free cancellation", "non_refundable": "Non-refundable",
+                       "partial": "Partly refundable"}
+
+
+def _client_() -> SearchHotels:
+    global _client
+    if _client is None:
+        _client = SearchHotels()
+    return _client
+
+
+def _with_currency(filters: HotelSearchFilters, code: str) -> HotelSearchFilters:
+    return filters.model_copy(update={"currency": SimpleNamespace(value=code.upper())})
+
+
+def _cached(key: tuple, fn):
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < CACHE_TTL_SECONDS:
+        return hit[1]
+    value = fn()
+    _cache[key] = (time.time(), value)
+    return value
+
+
+def _amenities(raw) -> list[str]:
+    names = []
+    for a in raw or []:
+        code = getattr(a, "name", None) or str(a).split(".")[-1]
+        label = AMENITY_LABELS.get(code) or code.replace("_", " ").capitalize()
+        if label not in names:
+            names.append(label)
+    return names
+
+
+def _clean_time(t: str | None) -> str | None:
+    return t.replace(" ", " ") if t else None
+
+
+def search(
+    city: str,
+    check_in: date,
+    check_out: date,
+    adults: int = 1,
+    children: int = 0,
+    currency: str = "USD",
+    sort: str = "relevance",
+    stars: list[int] | None = None,
+    min_rating: float | None = None,
+    free_cancellation: bool = False,
+) -> dict:
+    nights = max(1, (check_out - check_in).days)
+    key = ("search", city.lower(), check_in, check_out, adults, children, currency, sort, tuple(stars or ()), min_rating, free_cancellation)
+
+    def run():
+        filters = HotelSearchFilters(
+            location=Location(query=f"hotels in {city}"),
+            dates=DateRange(check_in=check_in, check_out=check_out),
+            guests=GuestInfo(adults=max(1, adults), children=children, child_ages=[8] * children),
+            currency=Currency.USD,
+            sort_by=SortBy[SORTS.get(sort, "RELEVANCE")],
+            hotel_class=stars or [],
+            min_guest_rating=RATINGS.get(min_rating),
+            free_cancellation=free_cancellation,
+        )
+        return _client_().search(_with_currency(filters, currency))
+
+    results = _cached(key, run)
+    hotels = []
+    for h in results:
+        if h.display_price is None:
+            continue
+        hotels.append({
+            "key": h.entity_key,
+            "name": h.name,
+            "price": h.display_price,          # per night
+            "total": h.display_price * nights,
+            "stars": h.star_class,
+            "rating": h.overall_rating,
+            "reviews": h.review_count,
+            "deal_pct": h.deal_pct,
+            "image": (h.image_urls or [None])[0],
+            "lat": h.latitude, "lng": h.longitude,
+            "amenities": _amenities(h.amenities_available)[:6],
+            "nearby": [{"name": n.name, "mode": n.mode, "minutes": n.duration_minutes} for n in (h.nearby or [])[:3]],
+            "check_in_time": _clean_time(h.check_in_time),
+            "check_out_time": _clean_time(h.check_out_time),
+        })
+    return {"nights": nights, "count": len(hotels), "hotels": hotels}
+
+
+def details(key: str, check_in: date, check_out: date, currency: str = "USD") -> dict:
+    def run():
+        filters = HotelSearchFilters(
+            location=Location(query="hotels"),
+            dates=DateRange(check_in=check_in, check_out=check_out),
+            currency=Currency.USD,
+            entity_key=key,
+        )
+        return parse_detail_response(_client_()._client.post_rpc(RPC_ID, _with_currency(filters, currency).format()))
+
+    d = _cached(("detail", key, check_in, check_out, currency), run)
+    rates, seen = [], set()
+    for room in d.rooms or []:
+        for rp in room.rates:
+            if rp.price is None or rp.provider in seen:
+                continue
+            seen.add(rp.provider)
+            kind = getattr(rp.cancellation, "kind", rp.cancellation)
+            kind = getattr(kind, "value", kind)
+            rates.append({
+                "provider": rp.provider,
+                "price": rp.price,  # per night, in the requested currency (stays mislabels it as USD)
+                "cancellation": CANCELLATION_LABELS.get(str(kind)) if kind else None,
+                "breakfast": bool(rp.breakfast_included),
+                "taxes_included": bool(rp.includes_taxes_and_fees),
+                "url": rp.deeplink_url,
+            })
+    rates.sort(key=lambda r: r["price"])
+    return {
+        "key": key,
+        "name": d.name,
+        "address": d.address,
+        "phone": d.phone,
+        "description": (d.description or "")[:400] or None,
+        "lat": d.latitude, "lng": d.longitude,
+        "check_in_time": _clean_time(d.check_in_time),
+        "check_out_time": _clean_time(d.check_out_time),
+        "images": (d.image_urls or [])[:6],
+        "rates": rates[:6],
+    }
