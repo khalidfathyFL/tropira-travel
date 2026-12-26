@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 APP_NAME = "Tropira Travel"
+APP_VERSION = "1.1"
 DATA_DIR = Path(os.getenv("APPDATA") or Path.home()) / "TropiraTravel"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("TROPIRA_DATA_DIR", str(DATA_DIR))

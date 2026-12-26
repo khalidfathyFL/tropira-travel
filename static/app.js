@@ -44,6 +44,7 @@ const state = {
   req: 0,
 };
 const pax = { adults: 1, children: 0, infants_in_seat: 0, infants_on_lap: 0 };
+var activeTab = "flights";
 
 const freshFilters = () => ({ stops: "any", airlines: new Set(), maxPrice: null, depFrom: 0, depTo: 24, arrFrom: 0, arrTo: 24, maxHours: null, lessCO2: false });
 // Filters whose ranges depend on the list itself reset when the list changes.
@@ -852,6 +853,7 @@ function renderSummary() {
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button type="button" class="btn" data-step="${round ? "ret" : "out"}">Change flights</button>
+          <button type="button" class="btn" data-save-trip>★ Save trip</button>
           <button type="button" class="btn" data-pdf>${ICON.pdf} Download PDF</button>
           <a class="btn primary" href="${esc(final.booking_url)}" target="_blank" rel="noopener">Book on Google Flights ${ICON.ext}</a>
         </div>
@@ -911,6 +913,7 @@ function transferHTML(p, out, ret, n) {
       <div class="transfer-actions">
         <a class="btn" href="https://www.mozio.com/" target="_blank" rel="noopener">Search transfers on Mozio ${ICON.ext}</a>
         <a class="btn" href="${esc(maps)}" target="_blank" rel="noopener">Directions in Google Maps ${ICON.ext}</a>
+        <button type="button" class="btn primary" data-plan-transfer>Plan transfer & compare rides</button>
         <button type="button" class="btn" data-copy>Copy transfer details</button>
       </div>
       <div class="muted t-note">Tip: copy the details, then paste them into Mozio's search.</div>
@@ -985,7 +988,7 @@ async function loadAlerts() {
   $("#alertsCount").hidden = !n;
   $("#alertsCount").textContent = n;
   renderTrack();
-  if (!$("#drawer").hidden) renderDrawer();
+  if (activeTab === "alerts") renderDrawer();
 }
 
 async function apiSend(method, path, body) {
@@ -1113,17 +1116,7 @@ $("#drawerBody").addEventListener("click", async e => {
   loadAlerts();
 });
 
-function openDrawer() {
-  $("#drawer").hidden = false;
-  $("#scrim").hidden = false;
-  renderDrawer();
-  loadAlerts();
-}
-function closeDrawer() { $("#drawer").hidden = true; $("#scrim").hidden = true; }
-$("#alertsBtn").addEventListener("click", openDrawer);
-$("#drawerClose").addEventListener("click", closeDrawer);
-$("#scrim").addEventListener("click", closeDrawer);
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#drawer").hidden) closeDrawer(); });
+function openDrawer() { switchTab("alerts"); }
 
 // Missing airline logo → show the airline code instead.
 document.addEventListener("error", e => {

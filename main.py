@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 import alerts
 import flights_service as fs
 import hotels_service as hs
+import transfers_service as ts
 
 ROOT = Path(__file__).parent
 log = logging.getLogger("tropira")
@@ -259,3 +260,18 @@ def hotel_detail(
 @app.get("/api/health", include_in_schema=False)
 def health():
     return {"ok": True, "public": PUBLIC_MODE}
+
+
+# --------------------------------------------------------------------------- transfers
+
+@app.get("/api/transfer")
+def transfer(
+    airport: str = Query(..., min_length=3, max_length=120, description="e.g. Dubai International Airport"),
+    destination: str = Query(..., min_length=2, max_length=200, description="Hotel name and city, or an address"),
+    dest_lat: float | None = Query(None, ge=-90, le=90),
+    dest_lng: float | None = Query(None, ge=-180, le=180),
+    passengers: int = Query(1, ge=1, le=30),
+    bags: int = Query(1, ge=0, le=40),
+):
+    """Driving distance and time from an airport to a destination, plus vehicle suggestions."""
+    return _run(ts.plan, airport, destination, dest_lat, dest_lng, passengers, bags)

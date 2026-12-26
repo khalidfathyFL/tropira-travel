@@ -4,20 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tropira Travel</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%231a73e8' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/></svg>">
+<link rel="icon" href="static/logo-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="static/app.css">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="./">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
-    Tropira <span>Travel</span>
+  <a class="brand" href="./" aria-label="Tropira Travel home">
+    <img src="static/logo-mark.svg" alt="" class="brand-mark">
+    <span class="brand-text"><span class="brand-script">Tropira</span><span class="brand-sub">TRAVEL</span></span>
   </a>
-  <div class="topbar-right">
-    <button id="alertsBtn" class="alerts-btn" aria-label="Price alerts" title="Price alerts">
-      <svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
-      <span class="label">Alerts</span><span id="alertsCount" class="count" hidden></span>
+  <nav class="main-tabs" role="tablist" aria-label="Sections">
+    <button role="tab" class="mtab" data-go="flights" aria-selected="true">
+      <svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><span>Flights</span>
     </button>
+    <button role="tab" class="mtab" data-go="hotels" aria-selected="false">
+      <svg viewBox="0 0 24 24"><path d="M7 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9a4 4 0 0 0-4-4z"/></svg><span>Hotels</span>
+    </button>
+    <button role="tab" class="mtab" data-go="transfers" aria-selected="false">
+      <svg viewBox="0 0 24 24"><path d="M18.92 6.01A1.5 1.5 0 0 0 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.08-5.99zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg><span>Transfers</span>
+    </button>
+    <button role="tab" class="mtab" data-go="trips" aria-selected="false">
+      <svg viewBox="0 0 24 24"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg><span>My trips</span><span id="tripsCount" class="count" hidden></span>
+    </button>
+    <button role="tab" class="mtab" id="alertsBtn" data-go="alerts" aria-selected="false">
+      <svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span>Alerts</span><span id="alertsCount" class="count" hidden></span>
+    </button>
+  </nav>
+  <div class="topbar-right">
     <select id="currency" aria-label="Currency">
       <option>EGP</option><option>USD</option><option>EUR</option><option>GBP</option>
       <option>SAR</option><option>AED</option><option>KWD</option><option>QAR</option><option>TRY</option>
@@ -29,134 +42,183 @@
 </header>
 
 <main class="wrap">
-  <section class="hero" id="hero">
-    <h1>Find flights and hotels</h1>
-    <p>Live prices from Google Flights and Google Hotels. Pick your flights, then a place to stay.</p>
+  <!-- ============================================================ FLIGHTS -->
+  <section class="panel" data-panel="flights" role="tabpanel">
+    <section class="hero" id="hero">
+      <h1>Where to next?</h1>
+      <p>Live fares from Google Flights. Choose your departing flight, then your return, then a hotel.</p>
+    </section>
+
+    <form id="searchForm" class="search card" autocomplete="off">
+      <div class="search-opts">
+        <select id="trip" class="ghost-select" aria-label="Trip type">
+          <option value="round">Round trip</option>
+          <option value="oneway">One way</option>
+        </select>
+        <div class="pax-wrap">
+          <button type="button" id="paxBtn" class="ghost-select" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/></svg>
+            <span id="paxLabel">1</span>
+          </button>
+          <div id="paxPanel" class="popover pax-panel" hidden>
+            <div class="pax-row" data-k="adults"><div><b>Adults</b></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer adults">−</button><output>1</output><button type="button" data-d="1" aria-label="More adults">+</button></div></div>
+            <div class="pax-row" data-k="children"><div><b>Children</b><small>Aged 2–11</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer children">−</button><output>0</output><button type="button" data-d="1" aria-label="More children">+</button></div></div>
+            <div class="pax-row" data-k="infants_in_seat"><div><b>Infants</b><small>In seat</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer infants in seat">−</button><output>0</output><button type="button" data-d="1" aria-label="More infants in seat">+</button></div></div>
+            <div class="pax-row" data-k="infants_on_lap"><div><b>Infants</b><small>On lap</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer lap infants">−</button><output>0</output><button type="button" data-d="1" aria-label="More lap infants">+</button></div></div>
+            <div class="pax-foot"><button type="button" class="text-btn" id="paxDone">Done</button></div>
+          </div>
+        </div>
+        <div class="pax-wrap">
+          <button type="button" id="bagsBtn" class="ghost-select" aria-haspopup="true" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><path d="M9 2h6v2h3a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-1v1h-2v-1H9v1H7v-1H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3V2zm2 2h2V4h-2v0zM8 8v10h2V8H8zm6 0v10h2V8h-2z"/></svg>
+            <span id="bagsLabel">Bags</span>
+          </button>
+          <div id="bagsPanel" class="popover pax-panel" hidden>
+            <div class="pax-row" data-k="carry_on_bags" data-max="1"><div><b>Carry-on bag</b><small>Cabin bag in the overhead bin</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="No carry-on">−</button><output>0</output><button type="button" data-d="1" aria-label="Add carry-on">+</button></div></div>
+            <div class="pax-row" data-k="checked_bags" data-max="2"><div><b>Checked bags</b><small>Per passenger</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer checked bags">−</button><output>0</output><button type="button" data-d="1" aria-label="More checked bags">+</button></div></div>
+            <label class="pax-row" style="cursor:pointer"><div><b>Hide basic economy</b><small>Fares without seat choice or changes</small></div><input type="checkbox" id="noBasic" style="width:18px;height:18px;accent-color:var(--accent)"></label>
+            <div class="pax-foot"><span class="muted" style="font-size:12px;margin-right:auto;align-self:center">Prices will include these bags</span><button type="button" class="text-btn" id="bagsDone">Done</button></div>
+          </div>
+        </div>
+        <select id="seat" class="ghost-select" aria-label="Cabin class">
+          <option value="economy">Economy</option>
+          <option value="premium-economy">Premium economy</option>
+          <option value="business">Business</option>
+          <option value="first">First</option>
+        </select>
+      </div>
+
+      <div class="search-fields">
+        <div class="places">
+          <div class="field ac">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            <input id="from" placeholder="Where from?" aria-label="Where from?" required>
+            <ul class="ac-list" role="listbox" hidden></ul>
+          </div>
+          <button type="button" id="swapBtn" class="swap" aria-label="Swap origin and destination" title="Swap">
+            <svg viewBox="0 0 24 24"><path d="M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
+          </button>
+          <div class="field ac">
+            <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+            <input id="to" placeholder="Where to?" aria-label="Where to?" required>
+            <ul class="ac-list" role="listbox" hidden></ul>
+          </div>
+        </div>
+        <div class="dates">
+          <div class="field date-field">
+            <input id="depart" type="date" aria-label="Departure date" required>
+            <button type="button" class="nudge" data-target="depart" data-d="-1" aria-label="Previous day">‹</button>
+            <button type="button" class="nudge" data-target="depart" data-d="1" aria-label="Next day">›</button>
+          </div>
+          <div class="field date-field" id="returnField">
+            <input id="ret" type="date" aria-label="Return date">
+            <button type="button" class="nudge" data-target="ret" data-d="-1" aria-label="Previous day">‹</button>
+            <button type="button" class="nudge" data-target="ret" data-d="1" aria-label="Next day">›</button>
+          </div>
+        </div>
+      </div>
+      <button class="search-btn" id="searchBtn">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        Search flights
+      </button>
+    </form>
+
+    <section id="results" hidden>
+      <nav class="steps" id="steps" aria-label="Booking steps"></nav>
+      <div id="chosen"></div>
+      <div id="hotels"></div>
+      <div id="flexDates"></div>
+      <div id="insight"></div>
+      <div id="track"></div>
+
+      <div class="filters" id="filters"></div>
+      <div id="filterPop" class="popover filter-pop" hidden></div>
+
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab" data-tab="best" aria-selected="true">Best</button>
+        <button role="tab" class="tab" data-tab="cheapest" aria-selected="false">Cheapest <span id="cheapestFrom"></span></button>
+      </div>
+
+      <div class="list-head">
+        <div>
+          <h2 id="listTitle">Top departing flights</h2>
+          <p id="listSub" class="muted"></p>
+        </div>
+        <label class="sort">Sort by
+          <select id="sort">
+            <option value="best">Top flights</option>
+            <option value="price">Price</option>
+            <option value="dep">Departure time</option>
+            <option value="arr">Arrival time</option>
+            <option value="dur">Duration</option>
+          </select>
+        </label>
+      </div>
+      <div id="list" class="list"></div>
+    </section>
   </section>
 
-  <form id="searchForm" class="search card" autocomplete="off">
-    <div class="search-opts">
-      <select id="trip" class="ghost-select" aria-label="Trip type">
-        <option value="round">Round trip</option>
-        <option value="oneway">One way</option>
-      </select>
-      <div class="pax-wrap">
-        <button type="button" id="paxBtn" class="ghost-select" aria-haspopup="true" aria-expanded="false">
-          <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/></svg>
-          <span id="paxLabel">1</span>
-        </button>
-        <div id="paxPanel" class="popover pax-panel" hidden>
-          <div class="pax-row" data-k="adults"><div><b>Adults</b></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer adults">−</button><output>1</output><button type="button" data-d="1" aria-label="More adults">+</button></div></div>
-          <div class="pax-row" data-k="children"><div><b>Children</b><small>Aged 2–11</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer children">−</button><output>0</output><button type="button" data-d="1" aria-label="More children">+</button></div></div>
-          <div class="pax-row" data-k="infants_in_seat"><div><b>Infants</b><small>In seat</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer infants in seat">−</button><output>0</output><button type="button" data-d="1" aria-label="More infants in seat">+</button></div></div>
-          <div class="pax-row" data-k="infants_on_lap"><div><b>Infants</b><small>On lap</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer lap infants">−</button><output>0</output><button type="button" data-d="1" aria-label="More lap infants">+</button></div></div>
-          <div class="pax-foot"><button type="button" class="text-btn" id="paxDone">Done</button></div>
-        </div>
-      </div>
-      <div class="pax-wrap">
-        <button type="button" id="bagsBtn" class="ghost-select" aria-haspopup="true" aria-expanded="false">
-          <svg viewBox="0 0 24 24"><path d="M9 2h6v2h3a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-1v1h-2v-1H9v1H7v-1H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3V2zm2 2h2V4h-2v0zM8 8v10h2V8H8zm6 0v10h2V8h-2z"/></svg>
-          <span id="bagsLabel">Bags</span>
-        </button>
-        <div id="bagsPanel" class="popover pax-panel" hidden>
-          <div class="pax-row" data-k="carry_on_bags" data-max="1"><div><b>Carry-on bag</b><small>Cabin bag in the overhead bin</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="No carry-on">−</button><output>0</output><button type="button" data-d="1" aria-label="Add carry-on">+</button></div></div>
-          <div class="pax-row" data-k="checked_bags" data-max="2"><div><b>Checked bags</b><small>Per passenger</small></div><div class="stepper"><button type="button" data-d="-1" aria-label="Fewer checked bags">−</button><output>0</output><button type="button" data-d="1" aria-label="More checked bags">+</button></div></div>
-          <label class="pax-row" style="cursor:pointer"><div><b>Hide basic economy</b><small>Fares without seat choice or changes</small></div><input type="checkbox" id="noBasic" style="width:18px;height:18px;accent-color:var(--accent)"></label>
-          <div class="pax-foot"><span class="muted" style="font-size:12px;margin-right:auto;align-self:center">Prices will include these bags</span><button type="button" class="text-btn" id="bagsDone">Done</button></div>
-        </div>
-      </div>
-      <select id="seat" class="ghost-select" aria-label="Cabin class">
-        <option value="economy">Economy</option>
-        <option value="premium-economy">Premium economy</option>
-        <option value="business">Business</option>
-        <option value="first">First</option>
-      </select>
-    </div>
+  <!-- ============================================================ HOTELS -->
+  <section class="panel" data-panel="hotels" role="tabpanel" hidden>
+    <section class="hero hero-sm">
+      <h1>Find a place to stay</h1>
+      <p>Hotels from Google Hotels with prices from Booking.com, Expedia, Agoda and more.</p>
+    </section>
+    <form id="hotelForm" class="card tool-form" autocomplete="off">
+      <label class="tf tf-wide"><span>Destination</span>
+        <input id="hCity" placeholder="City, e.g. Dubai" list="cityList" required></label>
+      <label class="tf"><span>Check-in</span><input id="hIn" type="date" required></label>
+      <label class="tf"><span>Check-out</span><input id="hOut" type="date" required></label>
+      <label class="tf tf-sm"><span>Adults</span><input id="hAdults" type="number" min="1" max="9" value="2"></label>
+      <label class="tf tf-sm"><span>Children</span><input id="hKids" type="number" min="0" max="8" value="0"></label>
+      <button class="btn primary tf-go">Search hotels</button>
+    </form>
+    <datalist id="cityList"></datalist>
+    <div id="hotelsTab"></div>
+  </section>
 
-    <div class="search-fields">
-      <div class="places">
-        <div class="field ac">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-          <input id="from" placeholder="Where from?" aria-label="Where from?" required>
-          <ul class="ac-list" role="listbox" hidden></ul>
-        </div>
-        <button type="button" id="swapBtn" class="swap" aria-label="Swap origin and destination" title="Swap">
-          <svg viewBox="0 0 24 24"><path d="M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
-        </button>
-        <div class="field ac">
-          <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
-          <input id="to" placeholder="Where to?" aria-label="Where to?" required>
-          <ul class="ac-list" role="listbox" hidden></ul>
-        </div>
-      </div>
-      <div class="dates">
-        <div class="field date-field">
-          <input id="depart" type="date" aria-label="Departure date" required>
-          <button type="button" class="nudge" data-target="depart" data-d="-1" aria-label="Previous day">‹</button>
-          <button type="button" class="nudge" data-target="depart" data-d="1" aria-label="Next day">›</button>
-        </div>
-        <div class="field date-field" id="returnField">
-          <input id="ret" type="date" aria-label="Return date">
-          <button type="button" class="nudge" data-target="ret" data-d="-1" aria-label="Previous day">‹</button>
-          <button type="button" class="nudge" data-target="ret" data-d="1" aria-label="Next day">›</button>
-        </div>
-      </div>
-    </div>
-    <button class="search-btn" id="searchBtn">
-      <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      Search
-    </button>
-  </form>
+  <!-- ============================================================ TRANSFERS -->
+  <section class="panel" data-panel="transfers" role="tabpanel" hidden>
+    <section class="hero hero-sm">
+      <h1>Airport transfers</h1>
+      <p>See the drive time from the airport, then book a ride or let Tropira arrange it for you.</p>
+    </section>
+    <form id="transferForm" class="card tool-form" autocomplete="off">
+      <label class="tf"><span>From airport</span>
+        <span class="field ac tf-ac"><input id="tAirport" placeholder="e.g. Dubai (DXB)" required><ul class="ac-list" role="listbox" hidden></ul></span></label>
+      <label class="tf tf-wide"><span>To</span><input id="tDest" placeholder="Hotel name or address, e.g. Hyatt Regency Dubai" required></label>
+      <label class="tf"><span>Pickup date</span><input id="tDate" type="date" required></label>
+      <label class="tf tf-sm"><span>Time</span><input id="tTime" type="time" value="12:00"></label>
+      <label class="tf tf-sm"><span>People</span><input id="tPax" type="number" min="1" max="30" value="2"></label>
+      <label class="tf tf-sm"><span>Bags</span><input id="tBags" type="number" min="0" max="40" value="2"></label>
+      <button class="btn primary tf-go">Plan transfer</button>
+    </form>
+    <div id="transferResult"></div>
+  </section>
 
-  <section id="results" hidden>
-    <nav class="steps" id="steps" aria-label="Booking steps"></nav>
-    <div id="chosen"></div>
-    <div id="hotels"></div>
-    <div id="flexDates"></div>
-    <div id="insight"></div>
-    <div id="track"></div>
+  <!-- ============================================================ MY TRIPS -->
+  <section class="panel" data-panel="trips" role="tabpanel" hidden>
+    <section class="hero hero-sm">
+      <h1>My trips</h1>
+      <p>Trips you saved from the Review step. Saved on this device only.</p>
+    </section>
+    <div id="tripsList"></div>
+  </section>
 
-    <div class="filters" id="filters"></div>
-    <div id="filterPop" class="popover filter-pop" hidden></div>
-
-    <div class="tabs" role="tablist">
-      <button role="tab" class="tab" data-tab="best" aria-selected="true">Best</button>
-      <button role="tab" class="tab" data-tab="cheapest" aria-selected="false">Cheapest <span id="cheapestFrom"></span></button>
-    </div>
-
-    <div class="list-head">
-      <div>
-        <h2 id="listTitle">Top departing flights</h2>
-        <p id="listSub" class="muted"></p>
-      </div>
-      <label class="sort">Sort by
-        <select id="sort">
-          <option value="best">Top flights</option>
-          <option value="price">Price</option>
-          <option value="dep">Departure time</option>
-          <option value="arr">Arrival time</option>
-          <option value="dur">Duration</option>
-        </select>
-      </label>
-    </div>
-    <div id="list" class="list"></div>
+  <!-- ============================================================ ALERTS -->
+  <section class="panel" data-panel="alerts" role="tabpanel" hidden>
+    <section class="hero hero-sm">
+      <h1>Price alerts</h1>
+      <p>Turn on "Track prices" on any flight search and we'll tell you when it gets cheaper.</p>
+    </section>
+    <div id="drawerBody" class="alerts-body"></div>
   </section>
 </main>
 
-<div id="scrim" class="scrim" hidden></div>
-<aside id="drawer" class="drawer" hidden aria-label="Price alerts">
-  <div class="drawer-head">
-    <h2>Price alerts</h2>
-    <button type="button" class="icon-btn" id="drawerClose" aria-label="Close">
-      <svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-    </button>
-  </div>
-  <div id="drawerBody" class="drawer-body"></div>
-</aside>
 <div id="printStamp" class="print-only"></div>
 <div id="printCompany" class="print-only print-company"></div>
 <section id="company" class="company" aria-label="About Tropira Travel"></section>
-<footer class="foot muted">Prices come live from Google Flights and include taxes and fees. Booking happens on Google Flights or the airline's site.</footer>
+<footer class="foot muted">Flight and hotel prices come live from Google and include taxes and fees where shown. Bookings are made with the airline, hotel or booking site, or with Tropira. · Tropira Travel v1.1</footer>
 
 <script src="static/config.js"></script>
 <script src="static/company.js"></script>
@@ -164,5 +226,8 @@
 <script src="static/app.js"></script>
 <script src="static/hotels.js"></script>
 <script src="static/company-ui.js"></script>
+<script src="static/transfers.js"></script>
+<script src="static/trips.js"></script>
+<script src="static/tabs.js"></script>
 </body>
 </html>

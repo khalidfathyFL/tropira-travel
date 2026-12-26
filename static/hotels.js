@@ -12,9 +12,12 @@ const hotelState = {
   loadingMore: false,
   details: {},        // key -> {loading} | {error} | detail
   chosen: null,       // {hotel, detail}
+  tabStay: null,      // stay searched in the Hotels tab
 };
+const hotelTabMode = () => activeTab === "hotels";
 
 function stayFor() {
+  if (hotelTabMode()) return hotelState.tabStay;
   const p = state.params, out = state.chosenOut, ret = state.chosenRet;
   if (!out) return null;
   const land = out.legs[out.legs.length - 1];
@@ -35,7 +38,7 @@ async function loadHotels() {
   if (!s || nightsOf(s) < 1) { renderHotels(); return; }
   const key = stayKey(s);
   // A hotel chosen for other dates or another city no longer fits this trip.
-  if (hotelState.chosen && hotelState.chosen.stay !== [s.city, s.checkIn, s.checkOut].join("|")) {
+  if (!hotelTabMode() && hotelState.chosen && hotelState.chosen.stay !== [s.city, s.checkIn, s.checkOut].join("|")) {
     hotelState.chosen = null;
     renderSummary();
   }
@@ -146,11 +149,16 @@ async function loadHotelDetail(h) {
 }
 
 function renderHotels() {
-  const el = $("#hotels");
-  const s = state.step === "done" ? stayFor() : null;
-  if (!s) { el.innerHTML = ""; return; }
+  const tab = hotelTabMode();
+  const el = tab ? $("#hotelsTab") : $("#hotels");
+  const s = tab ? hotelState.tabStay : state.step === "done" ? stayFor() : null;
+  if (!s) {
+    el.innerHTML = tab ? `<div class="empty-tab card"><img src="static/logo-mark.svg" alt="">
+      <h3>Where are you staying?</h3><p class="muted">Pick a city and your dates to see hotels with live prices.</p></div>` : "";
+    return;
+  }
   const nights = nightsOf(s);
-  const oneWay = !state.chosenRet;
+  const oneWay = !tab && !state.chosenRet;
   const head = `
     <div class="hotels-head">
       <div>
@@ -220,7 +228,9 @@ function hotelCard(h, nights, cheapest) {
       <div class="muted small">${money(h.total)} for ${nights} night${nights === 1 ? "" : "s"}</div>
       <div class="h-actions">
         <button type="button" class="btn small-btn" data-hdeals aria-expanded="${open}">${open ? "Hide deals" : "View deals"}</button>
-        <button type="button" class="btn small-btn ${chosen ? "primary" : ""}" data-hpick>${chosen ? "Added ✓" : "Add to trip"}</button>
+        ${hotelTabMode()
+          ? `<button type="button" class="btn small-btn" data-htransfer>Plan transfer</button>`
+          : `<button type="button" class="btn small-btn ${chosen ? "primary" : ""}" data-hpick>${chosen ? "Added ✓" : "Add to trip"}</button>`}
       </div>
     </div>
     ${open ? dealsHTML(h) : ""}
@@ -247,7 +257,7 @@ function dealsHTML(h) {
   </div>`;
 }
 
-$("#hotels").addEventListener("click", async e => {
+async function onHotelsClick(e) {
   if (e.target.closest("[data-h-retry]")) { hotelState.key = null; return loadHotels(); }
   const pg = e.target.closest("[data-hpage]:not([disabled])");
   if (pg) return goHotelPage(+pg.dataset.hpage);
@@ -262,6 +272,14 @@ $("#hotels").addEventListener("click", async e => {
   const h = hotelState.data?.hotels.find(x => x.key === card.dataset.key);  // any loaded page
   if (!h) return;
   if (e.target.closest("[data-hdeals-retry]")) return loadHotelDetail(h);
+  if (e.target.closest("[data-htransfer]")) {
+    const s = stayFor();
+    const ap = AIRPORTS.find(a => a.city.toLowerCase() === s.city.toLowerCase());
+    prefillTransfer({ code: ap?.code, dest: h.name + ", " + s.city, lat: h.lat, lng: h.lng,
+      date: s.checkIn, pax: s.adults + s.children });
+    switchTab("transfers");
+    return;
+  }
   if (e.target.closest("[data-hdeals]")) {
     hotelState.open = hotelState.open === h.key ? null : h.key;
     if (hotelState.open && !hotelState.details[h.key]?.rates) loadHotelDetail(h);
@@ -278,8 +296,10 @@ $("#hotels").addEventListener("click", async e => {
     renderSummary();
     renderHotels();
   }
-});
-$("#hotels").addEventListener("change", e => {
+}
+$("#hotels").addEventListener("click", onHotelsClick);
+$("#hotelsTab").addEventListener("click", onHotelsClick);
+function onHotelsChange(e) {
   const k = e.target.dataset.h;
   if (k === "sort") hotelState.sort = e.target.value;
   else if (k === "rating") hotelState.minRating = e.target.value;
@@ -287,7 +307,34 @@ $("#hotels").addEventListener("change", e => {
   else if (k === "nights") { hotelState.nights = +e.target.value; hotelState.chosen = null; renderSummary(); }
   else return;
   loadHotels();
-});
+}
+$("#hotels").addEventListener("change", onHotelsChange);
+$("#hotelsTab").addEventListener("change", onHotelsChange);
+
+// ---- Hotels tab search form
+(function initHotelForm() {
+  const cities = [...new Set(AIRPORTS.map(a => a.city))].sort();
+  $("#cityList").innerHTML = cities.map(c => `<option value="${esc(c)}">`).join("");
+  const inDate = addDays(today(), 14);
+  $("#hIn").value = inDate; $("#hIn").min = today();
+  $("#hOut").value = addDays(inDate, 3); $("#hOut").min = addDays(inDate, 1);
+  $("#hIn").addEventListener("change", () => {
+    $("#hOut").min = addDays($("#hIn").value, 1);
+    if ($("#hOut").value <= $("#hIn").value) $("#hOut").value = addDays($("#hIn").value, 3);
+  });
+  $("#hotelForm").addEventListener("submit", e => {
+    e.preventDefault();
+    hotelState.tabStay = {
+      city: $("#hCity").value.trim(), checkIn: $("#hIn").value, checkOut: $("#hOut").value,
+      adults: Math.max(1, +$("#hAdults").value || 1), children: Math.max(0, +$("#hKids").value || 0),
+      currency: $("#currency").value,
+    };
+    loadHotels();
+  });
+  $("#currency").addEventListener("change", () => {
+    if (hotelState.tabStay) { hotelState.tabStay = { ...hotelState.tabStay, currency: $("#currency").value }; if (hotelTabMode()) loadHotels(); }
+  });
+})();
 document.addEventListener("error", e => {
   if (e.target instanceof HTMLImageElement && e.target.hasAttribute("data-himg")) e.target.remove();
 }, true);

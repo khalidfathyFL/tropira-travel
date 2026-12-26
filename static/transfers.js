@@ -1,0 +1,169 @@
+"use strict";
+// Transfers tab: drive distance/time from an airport, vehicle suggestions, and ways to book.
+// Uses helpers from app.js ($, esc, api, setupAutocomplete, codeOf, setAirport, niceDate, AIRPORTS...).
+
+const tState = { loading: false, error: null, data: null, req: 0, coords: null, flight: null, form: null };
+
+setupAutocomplete($("#tAirport"));
+$("#tDate").value = addDays(today(), 14);
+$("#tDate").min = today();
+
+function airportQuery(code, typed) {
+  const a = AIRPORTS.find(x => x.code === code);
+  if (!a) return typed;
+  return `${/airport/i.test(a.name) ? a.name : a.name + " Airport"}, ${a.city}`;
+}
+
+// Fill the form from a trip or a hotel and run it.
+function prefillTransfer({ code, dest, lat, lng, date, time, pax, bags, flight } = {}) {
+  if (code) setAirport($("#tAirport"), code);
+  if (dest) $("#tDest").value = dest;
+  if (date) $("#tDate").value = date;
+  if (time) $("#tTime").value = time;
+  if (pax) $("#tPax").value = pax;
+  if (bags != null) $("#tBags").value = bags;
+  tState.coords = lat != null && lng != null ? { lat, lng } : null;
+  tState.flight = flight || null;
+  if (code && dest) runTransfer();
+}
+$("#tDest").addEventListener("input", () => { tState.coords = null; });
+
+$("#transferForm").addEventListener("submit", e => { e.preventDefault(); runTransfer(); });
+
+async function runTransfer() {
+  const code = codeOf($("#tAirport"));
+  const airport = airportQuery(code, $("#tAirport").value.trim());
+  const destination = $("#tDest").value.trim();
+  if (!airport) return $("#tAirport").focus();
+  if (!destination) return $("#tDest").focus();
+  const form = {
+    code, airport, destination, date: $("#tDate").value, time: $("#tTime").value || "12:00",
+    pax: Math.max(1, +$("#tPax").value || 1), bags: Math.max(0, +$("#tBags").value || 0),
+  };
+  const id = ++tState.req;
+  Object.assign(tState, { loading: true, error: null, data: null, form });
+  renderTransfer();
+  try {
+    const data = await api("/api/transfer", {
+      airport, destination, passengers: form.pax, bags: form.bags,
+      ...(tState.coords ? { dest_lat: tState.coords.lat, dest_lng: tState.coords.lng } : {}),
+    });
+    if (id !== tState.req) return;
+    tState.data = data;
+  } catch (err) {
+    if (id === tState.req) tState.error = err.message;
+  }
+  if (id === tState.req) tState.loading = false;
+  renderTransfer();
+}
+
+function transferRequestText() {
+  const f = tState.form, d = tState.data;
+  return [
+    `Hello ${CO.name}, I'd like an airport transfer:`,
+    "",
+    `From: ${d ? d.from.name : f.airport}`,
+    `To: ${f.destination}`,
+    `Date: ${niceDate(f.date)} at ${f.time}`,
+    ...(tState.flight ? [`Flight: ${tState.flight}`] : []),
+    `Passengers: ${f.pax} · Bags: ${f.bags}`,
+    ...(d ? [`Distance: about ${d.km} km (${d.minutes} min drive)`] : []),
+    "",
+    "Please send me a price. Thank you!",
+  ].join("\n");
+}
+
+function mapEmbed(a, b) {
+  const pad = 0.02;
+  const bbox = [Math.min(a.lng, b.lng) - pad, Math.min(a.lat, b.lat) - pad, Math.max(a.lng, b.lng) + pad, Math.max(a.lat, b.lat) + pad]
+    .map(n => n.toFixed(5)).join(",");
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${b.lat.toFixed(5)},${b.lng.toFixed(5)}`;
+}
+
+function renderTransfer() {
+  const el = $("#transferResult");
+  if (tState.loading) {
+    el.innerHTML = `<div class="card tr-card"><div class="tr-loading"><span class="spinner"></span> Finding the route…</div></div>`;
+    return;
+  }
+  if (tState.error) {
+    el.innerHTML = `<div class="card state err"><h3>Couldn't plan this transfer</h3><p>${esc(tState.error)}</p></div>`;
+    return;
+  }
+  if (!tState.data) {
+    el.innerHTML = `<div class="empty-tab card"><img src="static/logo-mark.svg" alt="">
+      <h3>Going from the airport to your hotel?</h3>
+      <p class="muted">Enter the airport and where you're staying. You'll see the drive time and the best ways to book a ride.</p></div>`;
+    return;
+  }
+  const d = tState.data, f = tState.form;
+  const hrs = d.minutes >= 60 ? `${Math.floor(d.minutes / 60)} hr ${d.minutes % 60} min` : `${d.minutes} min`;
+  const uber = "https://m.uber.com/ul/?action=setPickup"
+    + `&pickup[latitude]=${d.from.lat}&pickup[longitude]=${d.from.lng}&pickup[nickname]=${encodeURIComponent(d.from.name)}`
+    + `&dropoff[latitude]=${d.to.lat}&dropoff[longitude]=${d.to.lng}&dropoff[nickname]=${encodeURIComponent(f.destination)}`;
+  const gmaps = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${d.from.lat},${d.from.lng}&destination=${d.to.lat},${d.to.lng}`;
+  const wa = `https://wa.me/${encodeURIComponent(CO.whatsapp)}?text=${encodeURIComponent(transferRequestText())}`;
+  const providers = [
+    { name: CO.name, badge: "Recommended", desc: "A driver meets you at arrivals. Pay cash, bank transfer, Vodafone Cash or InstaPay.",
+      href: wa, cta: "Request on WhatsApp", primary: true },
+    { name: "Uber", desc: "On-demand ride. Pickup and drop-off are filled in for you.", href: uber, cta: "Open in Uber" },
+    { name: "Mozio", desc: "Compare shuttles, taxis and private cars from many providers.", href: "https://www.mozio.com/", cta: "Compare on Mozio", copy: true },
+    { name: "Careem", desc: "Popular ride app in Egypt, the UAE and Saudi Arabia.", href: "https://www.careem.com/", cta: "Open Careem" },
+    { name: "Google Maps", desc: "Turn-by-turn directions if you rent a car.", href: gmaps, cta: "Get directions" },
+  ];
+  el.innerHTML = `
+    <div class="card tr-card">
+      <div class="tr-route">
+        <div class="tr-points">
+          <div class="tr-pt"><span class="dot a"></span><div><b>${esc(d.from.name)}</b><span class="muted">Pickup · ${niceDate(f.date)} at ${esc(f.time)}</span></div></div>
+          <div class="tr-line"></div>
+          <div class="tr-pt"><span class="dot b"></span><div><b>${esc(f.destination)}</b><span class="muted">${esc(d.to.address || "")}</span></div></div>
+        </div>
+        <div class="tr-stats">
+          <div><span class="tr-big">${d.km}</span><span class="muted">km</span></div>
+          <div><span class="tr-big">${hrs}</span><span class="muted">drive${d.estimated ? " (estimate)" : ""}</span></div>
+        </div>
+      </div>
+      <div class="tr-vehicles">
+        <span class="muted small">Suggested for ${f.pax} ${f.pax === 1 ? "person" : "people"} and ${f.bags} bag${f.bags === 1 ? "" : "s"}:</span>
+        ${d.vehicles.map((v, i) => `<span class="veh ${i === 0 ? "best" : ""}"><b>${esc(v.type)}</b> · ${esc(v.note)}</span>`).join("")}
+      </div>
+      <iframe class="tr-map" width="100%" height="260" title="Map of the destination" src="${esc(mapEmbed(d.from, d.to))}"></iframe>
+    </div>
+    <h2 class="section-label">Ways to book</h2>
+    <div class="providers">
+      ${providers.map(p => `<div class="prov card ${p.primary ? "prov-main" : ""}">
+        <div class="prov-head"><b>${esc(p.name)}</b>${p.badge ? `<span class="h-deal">${esc(p.badge)}</span>` : ""}</div>
+        <p class="muted small">${esc(p.desc)}</p>
+        <div class="prov-actions">
+          <a class="btn small-btn ${p.primary ? "primary" : ""}" href="${esc(p.href)}" target="_blank" rel="noopener">${esc(p.cta)} ↗</a>
+          ${p.copy ? `<button type="button" class="btn small-btn" data-tcopy>Copy details</button>` : ""}
+        </div>
+      </div>`).join("")}
+    </div>`;
+}
+$("#transferResult").addEventListener("click", e => {
+  const b = e.target.closest("[data-tcopy]");
+  if (!b) return;
+  navigator.clipboard.writeText(transferRequestText()).then(() => { b.textContent = "Copied ✓"; }, () => { b.textContent = "Couldn't copy"; });
+});
+
+// "Plan transfer" on the Review step: airport, landing time and hotel from the trip.
+$("#chosen").addEventListener("click", e => {
+  if (!e.target.closest("[data-plan-transfer]")) return;
+  const p = state.params, out = state.chosenOut, land = out.legs[out.legs.length - 1];
+  const h = hotelState.chosen, s = stayFor();
+  const city = AIRPORTS.find(a => a.code === p.destination)?.city || land.to_name;
+  const arrive = new Date(land.arrival);
+  arrive.setMinutes(arrive.getMinutes() + 45);  // time to get through arrivals
+  prefillTransfer({
+    code: land.to, dest: h ? `${h.hotel.name}, ${city}` : city, lat: h?.hotel.lat, lng: h?.hotel.lng,
+    date: iso(arrive), time: arrive.toTimeString().slice(0, 5),
+    pax: pax.adults + pax.children + pax.infants_in_seat + pax.infants_on_lap,
+    bags: (bags.checked_bags + bags.carry_on_bags) * Math.max(1, pax.adults + pax.children) || 1,
+    flight: land.flight_number,
+  });
+  switchTab("transfers");
+});
+
+renderTransfer();
