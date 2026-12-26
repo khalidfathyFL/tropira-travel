@@ -41,11 +41,24 @@ def _with_currency(filters: HotelSearchFilters, code: str) -> HotelSearchFilters
     return filters.model_copy(update={"currency": SimpleNamespace(value=code.upper())})
 
 
-def _cached(key: tuple, fn):
+CACHE_MAX_ENTRIES = 300
+MAX_UPSTREAM_CALLS_PER_REQUEST = 2
+
+
+def _peek(key: tuple):
+    """Cached value or None; never calls Google."""
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL_SECONDS:
-        return hit[1]
+    return hit[1] if hit and time.time() - hit[0] < CACHE_TTL_SECONDS else None
+
+
+def _cached(key: tuple, fn):
+    value = _peek(key)
+    if value is not None:
+        return value
     value = fn()
+    if len(_cache) >= CACHE_MAX_ENTRIES:  # drop the oldest entries
+        for k, _ in sorted(_cache.items(), key=lambda kv: kv[1][0])[: CACHE_MAX_ENTRIES // 5]:
+            _cache.pop(k, None)
     _cache[key] = (time.time(), value)
     return value
 
@@ -64,9 +77,13 @@ def _clean_time(t: str | None) -> str | None:
     return t.replace(" ", " ") if t else None
 
 
+def _search_key(city, check_in, check_out, adults, children, currency, sort, stars, min_rating, free_cancellation):
+    return ("search", city.lower(), check_in, check_out, adults, children, currency, sort, tuple(stars or ()), min_rating, free_cancellation)
+
+
 def _one_search(city, check_in, check_out, adults, children, currency, sort, stars, min_rating, free_cancellation):
     """One Google Hotels request (about 15-20 hotels); cached for 10 minutes."""
-    key = ("search", city.lower(), check_in, check_out, adults, children, currency, sort, tuple(stars or ()), min_rating, free_cancellation)
+    key = _search_key(city, check_in, check_out, adults, children, currency, sort, stars, min_rating, free_cancellation)
 
     def run():
         filters = HotelSearchFilters(
@@ -138,16 +155,18 @@ def search(
         sort_i, stars_i = variants[i]
         return _one_search(city, check_in, check_out, adults, children, currency, sort_i, stars_i, min_rating, free_cancellation)
 
+    # Hotels from earlier batches, from the cache only: never refetch them (the page also
+    # de-duplicates by key, so a cache miss here just means a possible repeat, not an error).
     seen = set()
-    for i in range(batch):  # earlier batches: cached, so this is instant
-        try:
-            seen.update(h.entity_key for h in fetch(i))
-        except Exception:
-            pass
+    for i in range(batch):
+        sort_i, stars_i = variants[i]
+        cached = _peek(_search_key(city, check_in, check_out, adults, children, currency, sort_i, stars_i, min_rating, free_cancellation))
+        seen.update(h.entity_key for h in cached or [])
 
-    hotels, i = [], batch
-    while i < len(variants):
-        results = fetch(i)  # a failure on the first page surfaces as an error
+    hotels, i, calls = [], batch, 0
+    while i < len(variants) and calls < MAX_UPSTREAM_CALLS_PER_REQUEST:
+        calls += 1
+        results = fetch(i)  # an upstream failure surfaces as an error (no silent retries here)
         hotels = [_hotel_dict(h, nights) for h in results
                   if h.display_price is not None and h.entity_key not in seen]
         # de-duplicate within the batch too
@@ -157,7 +176,7 @@ def search(
                 keys.add(h["key"]); uniq.append(h)
         hotels = uniq
         i += 1
-        if hotels or i >= len(variants):
+        if hotels:
             break
         seen.update(h.entity_key for h in results)
     return {
