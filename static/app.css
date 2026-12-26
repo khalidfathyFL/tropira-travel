@@ -431,6 +431,45 @@ button.step.done:hover { background: var(--surface-2); }
   .rates th:nth-child(2), .rates td:nth-child(2) { display: none; }
 }
 
+
+/* Tropira agency: footer, booking box, PDF block */
+.company { border-top: 1px solid var(--line); background: var(--surface); margin-top: 24px; }
+.co-wrap { max-width: 1000px; margin: 0 auto; padding: 28px 16px; display: grid; grid-template-columns: 1.3fr 1fr 1.2fr 1.2fr; gap: 24px; }
+.co-name { font-size: 20px; font-weight: 700; }
+.co-brand p { margin: 6px 0 12px; font-size: 14px; }
+.co-social { display: flex; gap: 8px; }
+.co-social a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text); }
+.co-social a:hover { background: var(--accent-soft); color: var(--accent); }
+.co-col { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.co-col h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+.co-col h4 svg { width: 16px; height: 16px; }
+.co-col p { margin: 0; }
+.co-row { display: flex; justify-content: space-between; gap: 10px; }
+.co-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+.co-link:hover { text-decoration: underline; }
+.co-pay-h { margin-top: 10px !important; }
+.co-pay { display: flex; flex-wrap: wrap; gap: 6px; }
+.co-pay span { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); }
+@media (max-width: 820px) { .co-wrap { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .co-wrap { grid-template-columns: 1fr; } }
+.book-co { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; padding: 14px 16px;
+  border-radius: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.book-co-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1; }
+.book-co-text .muted { font-size: 13px; }
+.book-co-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.print-company { font-size: 9pt; line-height: 1.5; }
+.print-company .pc-name { font-weight: 700; font-size: 11pt; }
+
+
+/* hotel pagination */
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 6px; }
+.pager-btns { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pager .pg { min-width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; }
+.pager .pg:hover { border-color: var(--accent); }
+.pager .pg.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 700; }
+.pager-gap { padding: 0 4px; color: var(--muted); }
+.pager .btn[disabled] { opacity: .5; cursor: default; }
+
 /* ---------------------------------------------------------------- itinerary PDF (print) */
 .print-only { display: none; }
 @media print {
@@ -442,7 +481,7 @@ button.step.done:hover { background: var(--surface-2); }
   html { background: #fff; }
   body { background: #fff; font-size: 12pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .topbar, .hero, .search, .steps, .foot, #insight, .filters, .tabs, .list-head, #list, .filter-pop,
-  .summary .total, .transfer, #flexDates, #track, .drawer, .scrim, #hotels, .no-print, .row-main .price, .row-main .c-co2, .row-main .chev { display: none !important; }
+  .summary .total, .transfer, #flexDates, #track, .drawer, .scrim, #hotels, .no-print, .book-co, .company, .row-main .price, .row-main .c-co2, .row-main .chev { display: none !important; }
   .wrap { max-width: none; padding: 0; }
   .card { box-shadow: none; border: 0; }
   .summary { padding: 0; }

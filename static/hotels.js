@@ -8,6 +8,8 @@ const hotelState = {
   sort: "relevance", stars: new Set(), minRating: "", freeCancel: false,
   nights: 3,          // one-way trips only
   open: null,         // hotel key with deals panel open
+  page: 1,            // shown page (PER_PAGE hotels each)
+  loadingMore: false,
   details: {},        // key -> {loading} | {error} | detail
   chosen: null,       // {hotel, detail}
 };
@@ -24,6 +26,7 @@ function stayFor() {
 const stayKey = s => [s.city, s.checkIn, s.checkOut, s.adults, s.children, s.currency,
   hotelState.sort, [...hotelState.stars].sort().join(","), hotelState.minRating, hotelState.freeCancel].join("|");
 const nightsOf = s => Math.round((Date.parse(s.checkOut) - Date.parse(s.checkIn)) / 864e5);
+const PER_PAGE = 10;
 const bigImage = url => url ? url.replace(/=[^=/]*$/, "=w480-h320-n-k-no") : null;
 const starsText = n => n ? "★".repeat(n) : "";
 
@@ -37,23 +40,96 @@ async function loadHotels() {
     renderSummary();
   }
   if (hotelState.key === key && (hotelState.data || hotelState.loading)) { renderHotels(); return; }
-  Object.assign(hotelState, { key, loading: true, error: null, data: null, open: null });
+  Object.assign(hotelState, { key, loading: true, error: null, data: null, open: null, page: 1 });
   renderHotels();
   try {
-    const data = await api("/api/hotels", {
-      city: s.city, check_in: s.checkIn, check_out: s.checkOut, adults: s.adults, children: s.children,
-      currency: s.currency, sort: hotelState.sort,
-      ...(hotelState.stars.size ? { stars: [...hotelState.stars].sort().join(",") } : {}),
-      ...(hotelState.minRating ? { min_rating: hotelState.minRating } : {}),
-      ...(hotelState.freeCancel ? { free_cancellation: true } : {}),
-    });
+    const data = await api("/api/hotels", hotelQuery(s, 0));
     if (hotelState.key !== key) return;
-    hotelState.data = data;
+    hotelState.data = { ...data, hotels: sortHotels(data.hotels) };
   } catch (e) {
     if (hotelState.key === key) hotelState.error = e.message;
   }
   if (hotelState.key === key) hotelState.loading = false;
   renderHotels();
+}
+
+function hotelQuery(s, batch) {
+  return {
+    city: s.city, check_in: s.checkIn, check_out: s.checkOut, adults: s.adults, children: s.children,
+    currency: s.currency, sort: hotelState.sort, batch,
+    ...(hotelState.stars.size ? { stars: [...hotelState.stars].sort().join(",") } : {}),
+    ...(hotelState.minRating ? { min_rating: hotelState.minRating } : {}),
+    ...(hotelState.freeCancel ? { free_cancellation: true } : {}),
+  };
+}
+
+// Batches arrive one by one, so keep the whole loaded list in the chosen order.
+function sortHotels(list) {
+  const by = {
+    price: (a, b) => a.price - b.price,
+    rating: (a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviews || 0) - (a.reviews || 0),
+    reviews: (a, b) => (b.reviews || 0) - (a.reviews || 0),
+  }[hotelState.sort];
+  return by ? [...list].sort(by) : list;
+}
+
+// Fetch the next batch from the server and append it (no duplicates).
+async function loadMoreHotels() {
+  const d = hotelState.data, s = stayFor();
+  if (!d || d.next_batch == null || hotelState.loadingMore) return false;
+  const key = hotelState.key;
+  hotelState.loadingMore = true;
+  renderHotels();
+  let added = false;
+  try {
+    const more = await api("/api/hotels", hotelQuery(s, d.next_batch));
+    if (hotelState.key !== key) return false;
+    const have = new Set(d.hotels.map(h => h.key));
+    const fresh = more.hotels.filter(h => !have.has(h.key));
+    added = fresh.length > 0;
+    hotelState.data = { ...d, next_batch: more.next_batch, hotels: sortHotels(d.hotels.concat(fresh)) };
+  } catch {
+    hotelState.data = { ...d, next_batch: d.next_batch };  // keep the button; user can retry
+  }
+  hotelState.loadingMore = false;
+  renderHotels();
+  return added;
+}
+
+async function goHotelPage(n) {
+  const d = hotelState.data;
+  if (!d) return;
+  const pages = Math.max(1, Math.ceil(d.hotels.length / PER_PAGE));
+  if (n > pages && d.next_batch != null) {
+    await loadMoreHotels();
+  }
+  const newPages = Math.max(1, Math.ceil(hotelState.data.hotels.length / PER_PAGE));
+  hotelState.page = Math.min(Math.max(1, n), newPages);
+  hotelState.open = null;
+  renderHotels();
+  $("#hotels .hotels-head")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function pagerHTML(total, more) {
+  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+  const cur = hotelState.page;
+  const nums = [];
+  for (let i = 1; i <= pages; i++) {
+    if (i === 1 || i === pages || Math.abs(i - cur) <= 1) nums.push(i);
+    else if (nums[nums.length - 1] !== "…") nums.push("…");
+  }
+  const from = (cur - 1) * PER_PAGE + 1, to = Math.min(total, cur * PER_PAGE);
+  const canNext = cur < pages || more;
+  return `<nav class="pager" aria-label="Hotel pages">
+    <span class="muted small">Showing ${from}–${to} of ${total}${more ? "+" : ""} hotels</span>
+    <div class="pager-btns">
+      <button type="button" class="btn small-btn" data-hpage="${cur - 1}" ${cur <= 1 ? "disabled" : ""}>‹ Previous</button>
+      ${nums.map(n => n === "…" ? `<span class="pager-gap">…</span>`
+        : `<button type="button" class="pg ${n === cur ? "on" : ""}" data-hpage="${n}" aria-current="${n === cur ? "page" : "false"}">${n}</button>`).join("")}
+      <button type="button" class="btn small-btn" data-hpage="${cur + 1}" ${canNext && !hotelState.loadingMore ? "" : "disabled"}>
+        ${hotelState.loadingMore ? "Loading more…" : more && cur >= pages ? "Load more ›" : "Next ›"}</button>
+    </div>
+  </nav>`;
 }
 
 async function loadHotelDetail(h) {
@@ -110,8 +186,13 @@ function renderHotels() {
   } else if (!hotelState.data?.hotels.length) {
     body = `<div class="state"><h3>No hotels match</h3><p>Try fewer filters.</p></div>`;
   } else {
-    const cheapest = Math.min(...hotelState.data.hotels.map(h => h.price));
-    body = hotelState.data.hotels.map(h => hotelCard(h, nights, cheapest)).join("");
+    const all = hotelState.data.hotels;
+    const cheapest = Math.min(...all.map(h => h.price));
+    const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+    if (hotelState.page > pages) hotelState.page = pages;
+    const start = (hotelState.page - 1) * PER_PAGE;
+    body = all.slice(start, start + PER_PAGE).map(h => hotelCard(h, nights, cheapest)).join("")
+      + pagerHTML(all.length, hotelState.data.next_batch != null);
   }
   el.innerHTML = `<section class="card hotels">${head}<div class="hotel-list">${body}</div>
     <div class="muted small hotels-note">Hotel prices are per night from Google Hotels and may exclude local taxes. Booking happens on the hotel or travel site.</div></section>`;
@@ -168,6 +249,8 @@ function dealsHTML(h) {
 
 $("#hotels").addEventListener("click", async e => {
   if (e.target.closest("[data-h-retry]")) { hotelState.key = null; return loadHotels(); }
+  const pg = e.target.closest("[data-hpage]:not([disabled])");
+  if (pg) return goHotelPage(+pg.dataset.hpage);
   const star = e.target.closest("[data-hstar]");
   if (star) {
     const n = +star.dataset.hstar;
@@ -176,7 +259,7 @@ $("#hotels").addEventListener("click", async e => {
   }
   const card = e.target.closest(".hotel[data-key]");
   if (!card) return;
-  const h = hotelState.data?.hotels.find(x => x.key === card.dataset.key);
+  const h = hotelState.data?.hotels.find(x => x.key === card.dataset.key);  // any loaded page
   if (!h) return;
   if (e.target.closest("[data-hdeals-retry]")) return loadHotelDetail(h);
   if (e.target.closest("[data-hdeals]")) {

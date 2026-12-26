@@ -234,12 +234,14 @@ def hotels(
     stars: str | None = Query(None, pattern=r"^[1-5](,[1-5])*$", description="e.g. 4,5"),
     min_rating: Literal["3.5", "4.0", "4.5"] | None = None,
     free_cancellation: bool = False,
+    batch: int = Query(0, ge=0, le=20, description="0 = first page; pass next_batch for more"),
 ):
-    """Hotels in a city for the stay dates; prices are per night with a total for the stay."""
+    """Hotels in a city for the stay dates; prices are per night with a total for the stay.
+    Each call returns one batch (~20); `next_batch` fetches more, or is null when done."""
     _stay_dates(check_in, check_out)
     star_list = sorted({int(x) for x in stars.split(",")}) if stars else None
     return _run(hs.search, city, check_in, check_out, adults, children, currency.upper(), sort,
-                star_list, float(min_rating) if min_rating else None, free_cancellation)
+                star_list, float(min_rating) if min_rating else None, free_cancellation, batch)
 
 
 @app.get("/api/hotels/detail")

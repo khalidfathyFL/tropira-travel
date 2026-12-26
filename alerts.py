@@ -26,15 +26,22 @@ from pathlib import Path
 import flights_service as fs
 
 ROOT = Path(__file__).parent
-DB_PATH = ROOT / "data" / "alerts.db"
+# The desktop app points TROPIRA_DATA_DIR at %APPDATA%\TropiraTravel; otherwise data/ next to the code.
+DATA_DIR = Path(os.getenv("TROPIRA_DATA_DIR") or ROOT / "data")
+DB_PATH = DATA_DIR / "alerts.db"
 _lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------- settings
 
-def load_env(path: Path = ROOT / ".env") -> None:
-    """Minimal .env loader: KEY=VALUE lines; real environment variables win."""
-    if not path.exists():
+def load_env(path: Path | None = None) -> None:
+    """Minimal .env loader: KEY=VALUE lines; real environment variables win.
+
+    Looks in the data folder first (desktop app), then next to the code.
+    """
+    if path is None:
+        path = next((p for p in (DATA_DIR / ".env", ROOT / ".env") if p.exists()), None)
+    if path is None or not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -49,6 +56,9 @@ def channels() -> dict:
         "telegram": bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID")),
         "email": bool(os.getenv("SMTP_HOST") and os.getenv("ALERT_EMAIL_TO")),
         "check_hours": check_hours(),
+        # Where the user puts their .env (shown in the setup help).
+        "env_file": str(DATA_DIR / ".env") if os.getenv("TROPIRA_DATA_DIR") else None,
+        "desktop": bool(os.getenv("TROPIRA_DATA_DIR")),
     }
 
 

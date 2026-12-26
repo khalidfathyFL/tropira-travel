@@ -64,19 +64,8 @@ def _clean_time(t: str | None) -> str | None:
     return t.replace(" ", " ") if t else None
 
 
-def search(
-    city: str,
-    check_in: date,
-    check_out: date,
-    adults: int = 1,
-    children: int = 0,
-    currency: str = "USD",
-    sort: str = "relevance",
-    stars: list[int] | None = None,
-    min_rating: float | None = None,
-    free_cancellation: bool = False,
-) -> dict:
-    nights = max(1, (check_out - check_in).days)
+def _one_search(city, check_in, check_out, adults, children, currency, sort, stars, min_rating, free_cancellation):
+    """One Google Hotels request (about 15-20 hotels); cached for 10 minutes."""
     key = ("search", city.lower(), check_in, check_out, adults, children, currency, sort, tuple(stars or ()), min_rating, free_cancellation)
 
     def run():
@@ -92,28 +81,92 @@ def search(
         )
         return _client_().search(_with_currency(filters, currency))
 
-    results = _cached(key, run)
-    hotels = []
-    for h in results:
-        if h.display_price is None:
-            continue
-        hotels.append({
-            "key": h.entity_key,
-            "name": h.name,
-            "price": h.display_price,          # per night
-            "total": h.display_price * nights,
-            "stars": h.star_class,
-            "rating": h.overall_rating,
-            "reviews": h.review_count,
-            "deal_pct": h.deal_pct,
-            "image": (h.image_urls or [None])[0],
-            "lat": h.latitude, "lng": h.longitude,
-            "amenities": _amenities(h.amenities_available)[:6],
-            "nearby": [{"name": n.name, "mode": n.mode, "minutes": n.duration_minutes} for n in (h.nearby or [])[:3]],
-            "check_in_time": _clean_time(h.check_in_time),
-            "check_out_time": _clean_time(h.check_out_time),
-        })
-    return {"nights": nights, "count": len(hotels), "hotels": hotels}
+    return _cached(key, run)
+
+
+def _variants(sort: str, stars: list[int] | None) -> list[tuple[str, list[int] | None]]:
+    """Searches to page through. Google returns ~20 hotels per request with no usable paging,
+    so each further page asks again with a different sort or star class."""
+    classes = sorted(stars) if stars else [5, 4, 3, 2]
+    variants = [(sort, stars or None)]
+    if sort != "price":
+        variants.append(("price", stars or None))
+    for c in classes:
+        variants += [("relevance", [c]), ("price", [c])]
+    return variants
+
+
+def _hotel_dict(h, nights: int) -> dict:
+    return {
+        "key": h.entity_key,
+        "name": h.name,
+        "price": h.display_price,          # per night
+        "total": h.display_price * nights,
+        "stars": h.star_class,
+        "rating": h.overall_rating,
+        "reviews": h.review_count,
+        "deal_pct": h.deal_pct,
+        "image": (h.image_urls or [None])[0],
+        "lat": h.latitude, "lng": h.longitude,
+        "amenities": _amenities(h.amenities_available)[:6],
+        "nearby": [{"name": n.name, "mode": n.mode, "minutes": n.duration_minutes} for n in (h.nearby or [])[:3]],
+        "check_in_time": _clean_time(h.check_in_time),
+        "check_out_time": _clean_time(h.check_out_time),
+    }
+
+
+def search(
+    city: str,
+    check_in: date,
+    check_out: date,
+    adults: int = 1,
+    children: int = 0,
+    currency: str = "USD",
+    sort: str = "relevance",
+    stars: list[int] | None = None,
+    min_rating: float | None = None,
+    free_cancellation: bool = False,
+    batch: int = 0,
+) -> dict:
+    """One batch of hotels (batch 0 = first page). Returns only hotels not seen in earlier
+    batches, plus `next_batch` (None when there is nothing more to fetch)."""
+    nights = max(1, (check_out - check_in).days)
+    variants = _variants(sort, stars)
+    batch = max(0, min(batch, len(variants) - 1))
+
+    def fetch(i):
+        sort_i, stars_i = variants[i]
+        return _one_search(city, check_in, check_out, adults, children, currency, sort_i, stars_i, min_rating, free_cancellation)
+
+    seen = set()
+    for i in range(batch):  # earlier batches: cached, so this is instant
+        try:
+            seen.update(h.entity_key for h in fetch(i))
+        except Exception:
+            pass
+
+    hotels, i = [], batch
+    while i < len(variants):
+        results = fetch(i)  # a failure on the first page surfaces as an error
+        hotels = [_hotel_dict(h, nights) for h in results
+                  if h.display_price is not None and h.entity_key not in seen]
+        # de-duplicate within the batch too
+        uniq, keys = [], set()
+        for h in hotels:
+            if h["key"] not in keys:
+                keys.add(h["key"]); uniq.append(h)
+        hotels = uniq
+        i += 1
+        if hotels or i >= len(variants):
+            break
+        seen.update(h.entity_key for h in results)
+    return {
+        "nights": nights,
+        "batch": batch,
+        "next_batch": i if i < len(variants) else None,
+        "count": len(hotels),
+        "hotels": hotels,
+    }
 
 
 def details(key: str, check_in: date, check_out: date, currency: str = "USD") -> dict:

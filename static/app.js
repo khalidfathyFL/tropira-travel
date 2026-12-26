@@ -856,6 +856,7 @@ function renderSummary() {
           <a class="btn primary" href="${esc(final.booking_url)}" target="_blank" rel="noopener">Book on Google Flights ${ICON.ext}</a>
         </div>
       </div>
+      ${typeof bookWithTropiraHTML === "function" ? bookWithTropiraHTML() : ""}
       ${transferHTML(p, out, ret, n)}
     </div>`;
   $("#insight").innerHTML = "";
@@ -1052,10 +1053,12 @@ function renderDrawer() {
       <details ${ch.telegram || ch.email ? "" : "open"}>
         <summary>How to set up messages (free)</summary>
         <ol class="small">
-          <li>In the project folder (<b>E:\Kimo</b>), copy <code>.env.example</code> and name the copy <code>.env</code>.</li>
+          <li>${ch.env_file
+            ? `Create a text file named <code>.env</code> at <code>${esc(ch.env_file)}</code> (copy the lines from <code>.env.example</code> on the project's GitHub page).`
+            : `In the project folder (<b>E:\\Kimo</b>), copy <code>.env.example</code> and name the copy <code>.env</code>.`}</li>
           <li><b>Telegram:</b> message <b>@BotFather</b>, send <code>/newbot</code>, and paste the token into <code>TELEGRAM_BOT_TOKEN</code>. Send any message to your new bot, open <code>https://api.telegram.org/bot&lt;token&gt;/getUpdates</code> and copy the chat id into <code>TELEGRAM_CHAT_ID</code>.</li>
           <li><b>Email (Gmail):</b> turn on 2-step verification, create an App password, and fill in <code>SMTP_USER</code>, <code>SMTP_PASSWORD</code> and <code>ALERT_EMAIL_TO</code>.</li>
-          <li>Close the Tropira Travel window and double-click <code>start.bat</code> again.</li>
+          <li>${ch.desktop ? "Close Tropira Travel and open it again." : "Close the Tropira Travel window and double-click <code>start.bat</code> again."}</li>
         </ol>
       </details>
     </section>
