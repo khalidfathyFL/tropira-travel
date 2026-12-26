@@ -257,23 +257,3 @@ def hotel_detail(
 @app.get("/api/health", include_in_schema=False)
 def health():
     return {"ok": True, "public": PUBLIC_MODE}
-
-
-@app.get("/api/_diag", include_in_schema=False)
-def _diag():
-    """TEMPORARY: what Google Flights returns to this server (removed after debugging)."""
-    import re
-    from datetime import timedelta
-    s = fs.Search("CAI", "DXB", date.today() + timedelta(days=30), currency="USD")
-    q = s.query()
-    html = fs.fetch_flights_html(q)
-    m = re.search(r"<title>(.*?)</title>", html, re.S)
-    data = ""
-    for chunk in re.findall(r"<script[^>]*class=\"ds:1\"[^>]*>(.*?)</script>", html, re.S)[:1]:
-        data = chunk
-    return {
-        "length": len(html), "title": m.group(1)[:120] if m else None,
-        "has_ds1": bool(data), "consent": "consent.google" in html,
-        "data_tail": data[-160:] if data else None,
-        "data_len": len(data),
-    }
