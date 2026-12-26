@@ -29,8 +29,10 @@ def _env_list(name: str, default: str) -> list[str]:
     return [x.strip() for x in os.getenv(name, default).split(",") if x.strip()]
 
 
+# Vercel sets VERCEL=1: run as the public site there without extra configuration.
+ON_VERCEL = os.getenv("VERCEL") == "1"
 # PUBLIC_MODE=1 turns price alerts off: there are no user accounts, so alerts would be shared by everyone.
-PUBLIC_MODE = os.getenv("PUBLIC_MODE") == "1"
+PUBLIC_MODE = os.getenv("PUBLIC_MODE", "1" if ON_VERCEL else "0") == "1"
 
 
 @asynccontextmanager
@@ -42,7 +44,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Tropira Travel", lifespan=lifespan)
 # Only answer to expected host names (blocks DNS-rebinding attacks on the local app).
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=_env_list("ALLOWED_HOSTS", "127.0.0.1,localhost"))
+app.add_middleware(TrustedHostMiddleware,
+                   allowed_hosts=_env_list("ALLOWED_HOSTS", "*" if ON_VERCEL else "127.0.0.1,localhost"))
 # Cross-origin access is opt-in: the GitHub Pages site is listed in the hosting config.
 if _env_list("ALLOWED_ORIGINS", ""):
     app.add_middleware(
