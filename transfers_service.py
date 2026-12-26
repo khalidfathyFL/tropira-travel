@@ -17,7 +17,6 @@ USER_AGENT = "TropiraTravel/1.1 (reservation@tropiraeg.com)"
 _geo_cache: dict[str, tuple[float, float, str] | None] = {}
 _route_cache: dict[tuple, dict] = {}
 _geo_lock = threading.Lock()
-_last_geo_call = 0.0
 
 
 def _get_json(url: str, timeout: float = 15) -> object:
@@ -26,20 +25,33 @@ def _get_json(url: str, timeout: float = 15) -> object:
         return json.loads(resp.read().decode("utf-8"))
 
 
+MAX_GEO_WAIT_SECONDS = 3.0
+_next_geo_slot = 0.0
+
+
 def geocode(query: str) -> tuple[float, float, str] | None:
-    """(lat, lng, display name) for a place, or None. Cached; at most one call per second."""
-    global _last_geo_call
+    """(lat, lng, display name) for a place, or None. Cached; at most one Nominatim call per second.
+
+    The lock only reserves a time slot; waiting and the HTTP call happen outside it, and a
+    request that would wait more than a few seconds is refused instead of queueing up.
+    """
+    global _next_geo_slot
     key = query.strip().lower()
     if key in _geo_cache:
         return _geo_cache[key]
-    with _geo_lock:  # Nominatim's usage policy: one request per second
-        wait = 1.05 - (time.time() - _last_geo_call)
-        if wait > 0:
-            time.sleep(wait)
-        _last_geo_call = time.time()
-        url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
-            {"q": query, "format": "json", "limit": 1})
-        data = _get_json(url)
+    with _geo_lock:
+        now = time.time()
+        slot = max(now, _next_geo_slot)
+        if slot - now > MAX_GEO_WAIT_SECONDS:
+            raise RuntimeError("map lookup busy")
+        _next_geo_slot = slot + 1.05
+    if slot > now:
+        time.sleep(slot - now)
+    if key in _geo_cache:  # another request may have filled it while we waited
+        return _geo_cache[key]
+    url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
+        {"q": query, "format": "json", "limit": 1})
+    data = _get_json(url)
     hit = None
     if isinstance(data, list) and data:
         hit = (float(data[0]["lat"]), float(data[0]["lon"]), data[0].get("display_name", query))
