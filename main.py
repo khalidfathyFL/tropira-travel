@@ -1,14 +1,15 @@
 """HTTP API + web page. Run: start.bat  (or: uvicorn main:app --reload)"""
 
+import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Literal
 
-import os
-
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -18,31 +19,45 @@ import flights_service as fs
 import hotels_service as hs
 
 ROOT = Path(__file__).parent
+log = logging.getLogger("tropira")
+
+# Read .env before any setting below is evaluated.
+alerts.load_env()
+
+
+def _env_list(name: str, default: str) -> list[str]:
+    return [x.strip() for x in os.getenv(name, default).split(",") if x.strip()]
+
+
+# PUBLIC_MODE=1 turns price alerts off: there are no user accounts, so alerts would be shared by everyone.
+PUBLIC_MODE = os.getenv("PUBLIC_MODE") == "1"
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    alerts.load_env()
-    if os.getenv("PUBLIC_MODE") != "1":
+    if not PUBLIC_MODE:
         alerts.start_scheduler()
     yield
 
 
 app = FastAPI(title="Tropira Travel", lifespan=lifespan)
-# The public page lives on GitHub Pages, a different origin from this API.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()],
-    allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
-)
-# PUBLIC_MODE=1 turns price alerts off: there are no user accounts, so alerts would be shared by everyone.
-PUBLIC_MODE = os.getenv("PUBLIC_MODE") == "1"
+# Only answer to expected host names (blocks DNS-rebinding attacks on the local app).
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_env_list("ALLOWED_HOSTS", "127.0.0.1,localhost"))
+# Cross-origin access is opt-in: the GitHub Pages site is listed in the hosting config.
+if _env_list("ALLOWED_ORIGINS", ""):
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_env_list("ALLOWED_ORIGINS", ""),
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type"],
+    )
 
 
 def _alerts_enabled() -> None:
     if PUBLIC_MODE:
         raise HTTPException(403, "Price alerts are only available when you run Tropira Travel yourself.")
+
+
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 
@@ -87,7 +102,8 @@ def _run(fn, *args):
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     except Exception as e:  # blocked, Google page changed, network
-        raise HTTPException(502, f"Couldn't reach Google. Try again in a moment. ({e})") from e
+        log.warning("upstream call %s failed: %s", getattr(fn, "__name__", fn), type(e).__name__)
+        raise HTTPException(502, "Couldn't reach Google. Try again in a moment.") from e
 
 
 @app.get("/", include_in_schema=False)
@@ -131,19 +147,22 @@ def returning(
 
 # --------------------------------------------------------------------------- price alerts
 
+IATA = r"^[A-Za-z]{3}$"
+
+
 class AlertIn(BaseModel):
-    origin: str
-    destination: str
+    origin: str = Field(pattern=IATA)
+    destination: str = Field(pattern=IATA)
     depart: date
     return_date: date | None = None
-    adults: int = 1
-    children: int = 0
-    infants_in_seat: int = 0
-    infants_on_lap: int = 0
+    adults: int = Field(1, ge=1, le=9)
+    children: int = Field(0, ge=0, le=8)
+    infants_in_seat: int = Field(0, ge=0, le=4)
+    infants_on_lap: int = Field(0, ge=0, le=4)
     seat: Literal["economy", "premium-economy", "business", "first"] = "economy"
-    currency: str = "USD"
-    carry_on_bags: int = 0
-    checked_bags: int = 0
+    currency: str = Field("USD", pattern=IATA)
+    carry_on_bags: int = Field(0, ge=0, le=1)
+    checked_bags: int = Field(0, ge=0, le=2)
     exclude_basic_economy: bool = False
     max_stops: int | None = Field(None, ge=0, le=2)
     target_price: int | None = Field(None, ge=1)

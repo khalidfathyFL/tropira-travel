@@ -163,8 +163,8 @@ def check_alert(alert_id: int) -> dict | None:
     price, error = None, None
     try:
         price = fs.search_outbound(_search_from(params))["cheapest"]
-    except Exception as e:  # keep the alert; just record why this check failed
-        error = str(e)[:300]
+    except Exception:  # keep the alert; just record that this check failed
+        error = "Google didn't respond"
 
     message = None
     if price is not None:

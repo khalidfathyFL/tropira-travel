@@ -16,7 +16,7 @@ function money(n, compact = false, currency = null) {
   const cur = currency || state.params?.currency || $("#currency").value;
   try {
     return new Intl.NumberFormat("en-US", { style: "currency", currency: cur, maximumFractionDigits: 0, notation: compact ? "compact" : "standard" }).format(n);
-  } catch { return `${cur} ${Math.round(n).toLocaleString()}`; }
+  } catch { return `${esc(cur)} ${Math.round(n).toLocaleString()}`; }
 }
 const clock = s => { const [h, m] = s.slice(11, 16).split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
 const hourLabel = h => h >= 24 ? "11:59 PM" : `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`;
