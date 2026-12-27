@@ -177,6 +177,8 @@ function renderTransfer() {
       <div class="tr-map" id="trMap" role="region" aria-label="Route map"></div>
       <div class="muted small tr-map-hint">Drag the <b>B</b> pin or click the map to set the exact drop-off point.</div>
     </div>
+    ${agent.enabled ? `<div class="card tr-quote"><div><b>Add this transfer to a quote</b><span class="muted small">Enter what the transfer costs Tropira; your margin is added in the quote.</span></div>
+      <input type="number" min="0" step="10" id="trCost" placeholder="Cost (${esc($("#currency").value)})"><button type="button" class="btn small-btn primary" data-tquote>+ Quote</button></div>` : ""}
     <h2 class="section-label">Ways to book</h2>
     <div class="providers">
       ${providers.map(p => `<div class="prov card ${p.primary ? "prov-main" : ""}">
@@ -216,6 +218,13 @@ function drawTransferMap() {
 }
 
 $("#transferResult").addEventListener("click", e => {
+  if (e.target.closest("[data-tquote]")) {
+    const d = tState.data, f = tState.form;
+    addQuoteItem({ type: "transfer", title: `Transfer: ${d.from.name} → ${f.destination}`,
+      details: `${niceDate(f.date)} at ${f.time} · ${f.pax} passenger${f.pax > 1 ? "s" : ""}, ${f.bags} bag${f.bags === 1 ? "" : "s"} · ${d.vehicles[0]?.type || "Car"} · about ${d.km} km`,
+      cost: +$("#trCost").value || 0, qty: 1 });
+    return;
+  }
   const b = e.target.closest("[data-tcopy]");
   if (!b) return;
   navigator.clipboard.writeText(transferRequestText()).then(() => { b.textContent = "Copied ✓"; }, () => { b.textContent = "Couldn't copy"; });

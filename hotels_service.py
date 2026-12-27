@@ -225,6 +225,11 @@ def details(key: str, check_in: date, check_out: date, currency: str = "USD") ->
         "lat": d.latitude, "lng": d.longitude,
         "check_in_time": _clean_time(d.check_in_time),
         "check_out_time": _clean_time(d.check_out_time),
-        "images": (d.image_urls or [])[:6],
+        "images": (d.image_urls or [])[:12],
         "rates": rates[:6],
+        "reviews": [
+            {"author": r.author_name, "rating": r.rating, "text": (r.body or "")[:400],
+             "date": str(r.review_date) if r.review_date else None, "source": r.source}
+            for r in (d.recent_reviews or [])[:5] if r.body
+        ],
     }

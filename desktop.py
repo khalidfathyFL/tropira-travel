@@ -15,10 +15,11 @@ import urllib.request
 from pathlib import Path
 
 APP_NAME = "Tropira Travel"
-APP_VERSION = "1.2"
+APP_VERSION = "1.3"
 DATA_DIR = Path(os.getenv("APPDATA") or Path.home()) / "TropiraTravel"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("TROPIRA_DATA_DIR", str(DATA_DIR))
+os.environ.setdefault("TROPIRA_APP_VERSION", APP_VERSION)  # used by the update check
 
 WEBVIEW2_DOWNLOAD = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 WEBVIEW2_CLIENT = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"

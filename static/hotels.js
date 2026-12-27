@@ -14,6 +14,7 @@ const hotelState = {
   chosen: null,       // {hotel, detail}
   tabStay: null,      // stay searched in the Hotels tab
   showMap: true,      // map of the hotels on the current page
+  compare: [],        // up to 3 hotels picked for side-by-side comparison
   mapInst: null,
 };
 const hotelTabMode = () => activeTab === "hotels";
@@ -255,8 +256,10 @@ function hotelCard(h, nights, cheapest) {
       ${h.deal_pct ? `<span class="h-deal">${h.deal_pct}% less than usual</span>` : ""}
       <div class="h-price ${h.price === cheapest ? "cheap" : ""}">${money(h.price)}<span>/night</span></div>
       <div class="muted small">${money(h.total)} for ${nights} night${nights === 1 ? "" : "s"}</div>
+      <label class="h-cmp"><input type="checkbox" data-hcmp ${hotelState.compare.some(x => x.key === h.key) ? "checked" : ""}> Compare</label>
       <div class="h-actions">
-        <button type="button" class="btn small-btn" data-hdeals aria-expanded="${open}">${open ? "Hide deals" : "View deals"}</button>
+        <button type="button" class="btn small-btn" data-hdeals aria-expanded="${open}">${open ? "Hide" : "Photos & deals"}</button>
+        ${agent.enabled ? `<button type="button" class="btn small-btn" data-hquote>+ Quote</button>` : ""}
         ${hotelTabMode()
           ? `<button type="button" class="btn small-btn" data-htransfer>Plan transfer</button>`
           : `<button type="button" class="btn small-btn ${chosen ? "primary" : ""}" data-hpick>${chosen ? "Added ✓" : "Add to trip"}</button>`}
@@ -279,11 +282,70 @@ function dealsHTML(h) {
         <td class="num"><b>${money(r.price)}</b></td>
         <td class="num">${r.url ? `<a class="btn small-btn primary" href="${esc(r.url)}" target="_blank" rel="noopener sponsored">Book</a>` : ""}</td>
       </tr>`).join("")}</tbody></table>` : `<div class="muted">No booking sites listed for these dates.</div>`;
+  const gallery = d.images?.length ? `<div class="h-gallery">${d.images.map((src, i) =>
+    `<button type="button" class="h-shot" data-gal="${i}"><img src="${esc(bigImage(src))}" alt="" loading="lazy" data-himg></button>`).join("")}</div>` : "";
+  const reviews = d.reviews?.length ? `<div class="h-reviews"><b>What guests say</b>${d.reviews.slice(0, 3).map(r => `
+    <blockquote><span class="h-rating">${r.rating != null ? esc(String(r.rating)) : "★"}</span> ${esc(r.text)}
+      <cite class="muted small">${esc(r.author || "Guest")}${r.source ? " · " + esc(r.source) : ""}</cite></blockquote>`).join("")}</div>` : "";
   return `<div class="h-deals">
+    ${gallery}
+    ${d.description ? `<p class="h-desc">${esc(d.description)}</p>` : ""}
     <div class="h-info">${d.address ? `<div>📍 ${esc(d.address)}</div>` : ""}${d.phone ? `<div>☎ ${esc(d.phone)}</div>` : ""}
       ${d.check_in_time ? `<div class="muted small">Check-in ${esc(d.check_in_time)} · Check-out ${esc(d.check_out_time || "—")}</div>` : ""}</div>
     ${rates}
+    ${reviews}
   </div>`;
+}
+
+// Full-size photo viewer for a hotel's gallery.
+function openGallery(h, start) {
+  const imgs = (hotelState.details[h.key]?.images || []).map(bigImage);
+  if (!imgs.length) return;
+  let i = start;
+  const body = openModal(h.name, `<div class="gal"><button type="button" class="gal-nav" data-g="-1" aria-label="Previous">‹</button>
+    <img class="gal-img" alt=""><button type="button" class="gal-nav" data-g="1" aria-label="Next">›</button></div><div class="gal-count muted small"></div>`, { wide: true });
+  const show = () => { body.querySelector(".gal-img").src = imgs[i].replace(/=w480-h320/, "=w1400-h900"); body.querySelector(".gal-count").textContent = `${i + 1} / ${imgs.length}`; };
+  body.addEventListener("click", e => { const g = e.target.closest("[data-g]"); if (g) { i = (i + +g.dataset.g + imgs.length) % imgs.length; show(); } });
+  show();
+}
+
+// Side-by-side comparison of up to 3 hotels.
+function drawCompareBar() {
+  let bar = $("#cmpBar");
+  if (!hotelState.compare.length) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "cmpBar"; bar.className = "cmp-bar"; document.body.appendChild(bar); }
+  bar.innerHTML = `<span><b>${hotelState.compare.length}</b> of 3 hotels picked: ${hotelState.compare.map(h => esc(h.name)).join(" · ")}</span>
+    <span><button type="button" class="btn small-btn primary" data-cmp="open" ${hotelState.compare.length < 2 ? "disabled" : ""}>Compare</button>
+    <button type="button" class="text-btn" data-cmp="clear">Clear</button></span>`;
+  bar.onclick = e => {
+    const b = e.target.closest("[data-cmp]");
+    if (!b) return;
+    if (b.dataset.cmp === "clear") { hotelState.compare = []; drawCompareBar(); renderHotels(); }
+    if (b.dataset.cmp === "open") openCompare();
+  };
+}
+async function openCompare() {
+  const s = stayFor(), list = hotelState.compare;
+  await Promise.all(list.filter(h => !hotelState.details[h.key]?.rates).map(h => loadHotelDetail(h)));
+  const det = h => hotelState.details[h.key] || {};
+  const best = (vals, low) => { const ok = vals.filter(v => v != null); return ok.length ? (low ? Math.min(...ok) : Math.max(...ok)) : null; };
+  const prices = list.map(h => h.price), ratings = list.map(h => h.rating), reviewsN = list.map(h => h.reviews);
+  const bp = best(prices, true), br = best(ratings), bn = best(reviewsN);
+  const row = (label, cells) => `<tr><th>${label}</th>${cells.join("")}</tr>`;
+  openModal("Compare hotels", `<div class="cmp-wrap"><table class="cmp">
+    <thead><tr><th></th>${list.map(h => `<th>${h.image ? `<img src="${esc(bigImage(h.image))}" alt="">` : ""}<b>${esc(h.name)}</b></th>`).join("")}</tr></thead>
+    <tbody>
+      ${row("Price / night", list.map(h => `<td class="${h.price === bp ? "win" : ""}">${money(h.price)}</td>`))}
+      ${row(`Total, ${nightsOf(s)} nights`, list.map(h => `<td>${money(h.total)}</td>`))}
+      ${row("Stars", list.map(h => `<td>${h.stars ? "★".repeat(h.stars) : "—"}</td>`))}
+      ${row("Guest rating", list.map(h => `<td class="${h.rating === br ? "win" : ""}">${h.rating ? h.rating.toFixed(1) : "—"}</td>`))}
+      ${row("Reviews", list.map(h => `<td class="${h.reviews === bn ? "win" : ""}">${h.reviews ? h.reviews.toLocaleString() : "—"}</td>`))}
+      ${row("Amenities", list.map(h => `<td class="small">${h.amenities.map(esc).join(", ") || "—"}</td>`))}
+      ${row("Nearby", list.map(h => `<td class="small">${h.nearby.map(n => `${esc(n.name)} (${n.minutes} min)`).join("<br>") || "—"}</td>`))}
+      ${row("Free cancellation", list.map(h => `<td>${det(h).rates?.some(r => r.cancellation === "Free cancellation") ? "✓ available" : "—"}</td>`))}
+      ${row("Check-in / out", list.map(h => `<td class="small">${esc(det(h).check_in_time || h.check_in_time || "—")} / ${esc(det(h).check_out_time || h.check_out_time || "—")}</td>`))}
+      ${row("Address", list.map(h => `<td class="small">${esc(det(h).address || "—")}</td>`))}
+    </tbody></table></div>`, { wide: true });
 }
 
 async function onHotelsClick(e) {
@@ -301,6 +363,23 @@ async function onHotelsClick(e) {
   const h = hotelState.data?.hotels.find(x => x.key === card.dataset.key);  // any loaded page
   if (!h) return;
   if (e.target.closest("[data-hdeals-retry]")) return loadHotelDetail(h);
+  const shot = e.target.closest("[data-gal]");
+  if (shot) return openGallery(h, +shot.dataset.gal);
+  if (e.target.closest("[data-hcmp]")) {
+    const on = hotelState.compare.some(x => x.key === h.key);
+    if (on) hotelState.compare = hotelState.compare.filter(x => x.key !== h.key);
+    else if (hotelState.compare.length >= 3) { e.target.checked = false; toast("You can compare up to 3 hotels"); return; }
+    else hotelState.compare.push(h);
+    drawCompareBar();
+    return;
+  }
+  if (e.target.closest("[data-hquote]")) {
+    const s = stayFor(), n = nightsOf(s);
+    addQuoteItem({ type: "hotel", title: `${h.name}${h.stars ? " " + "★".repeat(h.stars) : ""}`,
+      details: `${niceDate(s.checkIn)} – ${niceDate(s.checkOut)} · ${n} night${n > 1 ? "s" : ""} · ${s.adults + s.children} guest${s.adults + s.children > 1 ? "s" : ""}`,
+      cost: h.price, qty: n }, { title: `Trip to ${s.city}` });
+    return;
+  }
   if (e.target.closest("[data-htransfer]")) {
     const s = stayFor();
     const ap = AIRPORTS.find(a => a.city.toLowerCase() === s.city.toLowerCase());
@@ -359,6 +438,8 @@ $("#hotelsTab").addEventListener("change", onHotelsChange);
       adults: Math.max(1, +$("#hAdults").value || 1), children: Math.max(0, +$("#hKids").value || 0),
       currency: $("#currency").value,
     };
+    $("#hotelDest").dataset.key = [hotelState.tabStay.city, hotelState.tabStay.checkIn, hotelState.tabStay.checkOut, $("#currency").value].join("|");
+    renderDestination($("#hotelDest"), hotelState.tabStay.city, hotelState.tabStay.checkIn, hotelState.tabStay.checkOut);
     loadHotels();
   });
   $("#currency").addEventListener("change", () => {

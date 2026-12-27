@@ -75,6 +75,9 @@ class SelectionQuery(Query):
     """
 
     selections: list[list[Segment]] = field(default_factory=list)
+    # Nearby airports: Google treats repeated from/to airport fields (13/14) as "any of these".
+    extra_from: tuple = ()
+    extra_to: tuple = ()
 
     def to_bytes(self) -> bytes:
         info = self.pb()
@@ -83,6 +86,11 @@ class SelectionQuery(Query):
         out = b""
         for i, leg in enumerate(legs):
             raw = leg.SerializeToString()
+            starts, ends = (self.extra_from, self.extra_to) if i == 0 else (self.extra_to, self.extra_from)
+            for code in starts:
+                raw += _field(13, _field(2, code.encode()))
+            for code in ends:
+                raw += _field(14, _field(2, code.encode()))
             for s in self.selections[i] if i < len(self.selections) else []:
                 raw += _field(4, b"".join((
                     _field(1, s.origin.encode()), _field(2, s.date.encode()),
@@ -110,6 +118,8 @@ class Search:
     checked_bags: int = 0
     exclude_basic_economy: bool = False
     language: str = "en"
+    extra_from: tuple = ()
+    extra_to: tuple = ()
 
     def query(self, selections: list[list[Segment]] | None = None) -> SelectionQuery:
         legs = [FlightQuery(date=self.depart, from_airport=self.origin, to_airport=self.destination)]
@@ -130,7 +140,8 @@ class Search:
             checked_bags=self.checked_bags,
             exclude_basic_economy=self.exclude_basic_economy,
         )
-        return SelectionQuery(**base.__dict__, selections=selections or [])
+        return SelectionQuery(**base.__dict__, selections=selections or [],
+                              extra_from=tuple(self.extra_from), extra_to=tuple(self.extra_to))
 
 
 # --------------------------------------------------------------------------- fetch

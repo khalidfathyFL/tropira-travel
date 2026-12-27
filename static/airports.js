@@ -150,3 +150,15 @@ AKL|Auckland|Auckland Airport|New Zealand
   const [code, city, name, country] = line.split("|");
   return { code, city, name, country };
 });
+
+// Airports that serve the same city or area, for "Include nearby airports".
+window.NEARBY = (() => {
+  const groups = [
+    ["CAI", "SPX"], ["DXB", "DWC", "SHJ"], ["AUH", "DXB"], ["RUH"], ["JED"], ["HRG"], ["SSH"],
+    ["LHR", "LGW", "STN"], ["CDG", "ORY"], ["IST", "SAW"], ["JFK", "EWR", "LGA"], ["MXP"], ["FCO"],
+    ["PEK", "PKX"], ["NRT", "HND"], ["DOH"], ["KWI"], ["AMM"], ["BEY"],
+  ];
+  const map = {};
+  groups.forEach(g => g.forEach(code => { map[code] = [...new Set([...(map[code] || []), ...g.filter(x => x !== code)])]; }));
+  return map;
+})();

@@ -24,6 +24,12 @@
     <button role="tab" class="mtab" data-go="transfers" aria-selected="false">
       <svg viewBox="0 0 24 24"><path d="M18.92 6.01A1.5 1.5 0 0 0 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.08-5.99zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg><span>Transfers</span>
     </button>
+    <button role="tab" class="mtab agent-only" data-go="quotes" aria-selected="false" hidden>
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zM8 13h8v2H8v-2zm0 4h8v2H8v-2zm0-8h3v2H8V9z"/></svg><span>Quotes</span><span id="quoteCount" class="count" hidden></span>
+    </button>
+    <button role="tab" class="mtab agent-only" data-go="customers" aria-selected="false" hidden>
+      <svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg><span>Customers</span>
+    </button>
     <button role="tab" class="mtab" data-go="trips" aria-selected="false">
       <svg viewBox="0 0 24 24"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg><span>My trips</span><span id="tripsCount" class="count" hidden></span>
     </button>
@@ -36,6 +42,9 @@
       <option>EGP</option><option>USD</option><option>EUR</option><option>GBP</option>
       <option>SAR</option><option>AED</option><option>KWD</option><option>QAR</option><option>TRY</option>
     </select>
+    <button id="settingsBtn" class="icon-btn agent-only" aria-label="Settings" title="Settings" hidden>
+      <svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94 7.07 7.07 0 0 0-.05-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.36 7.36 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.72 8.47a.48.48 0 0 0 .12.61l2.03 1.58a7.1 7.1 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>
+    </button>
     <button id="themeBtn" class="icon-btn" aria-label="Toggle dark mode" title="Toggle dark mode">
       <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
     </button>
@@ -81,6 +90,8 @@
             <div class="pax-foot"><span class="muted" style="font-size:12px;margin-right:auto;align-self:center">Prices will include these bags</span><button type="button" class="text-btn" id="bagsDone">Done</button></div>
           </div>
         </div>
+        <label class="ghost-select nearby-opt" title="Also search other airports in the same city"><input type="checkbox" id="nearby"> Nearby airports</label>
+        <button type="button" class="ghost-select" id="multiCityBtn">⇢ Multi-city</button>
         <select id="seat" class="ghost-select" aria-label="Cabin class">
           <option value="economy">Economy</option>
           <option value="premium-economy">Premium economy</option>
@@ -128,6 +139,7 @@
       <nav class="steps" id="steps" aria-label="Booking steps"></nav>
       <div id="chosen"></div>
       <div id="hotels"></div>
+      <div id="destCard"></div>
       <div id="flexDates"></div>
       <div id="insight"></div>
       <div id="track"></div>
@@ -175,6 +187,7 @@
       <button class="btn primary tf-go">Search hotels</button>
     </form>
     <datalist id="cityList"></datalist>
+    <div id="hotelDest"></div>
     <div id="hotelsTab"></div>
   </section>
 
@@ -197,6 +210,24 @@
     <div id="transferResult"></div>
   </section>
 
+  <!-- ============================================================ QUOTES -->
+  <section class="panel" data-panel="quotes" role="tabpanel" hidden>
+    <section class="hero hero-sm">
+      <h1>Quote builder</h1>
+      <p>Combine flights, hotels, transfers and extras, add your margin, and send a branded quote.</p>
+    </section>
+    <div id="quotesPanel" class="hero-overlap"></div>
+  </section>
+
+  <!-- ============================================================ CUSTOMERS -->
+  <section class="panel" data-panel="customers" role="tabpanel" hidden>
+    <section class="hero hero-sm">
+      <h1>Customers</h1>
+      <p>Contact details, quotes and requests for every customer, in one place.</p>
+    </section>
+    <div id="customersPanel" class="hero-overlap"></div>
+  </section>
+
   <!-- ============================================================ MY TRIPS -->
   <section class="panel" data-panel="trips" role="tabpanel" hidden>
     <section class="hero hero-sm">
@@ -216,10 +247,11 @@
   </section>
 </main>
 
+<div id="quotePrint" class="quote-print"></div>
 <div id="printStamp" class="print-only"></div>
 <div id="printCompany" class="print-only print-company"></div>
 <section id="company" class="company" aria-label="About Tropira Travel"></section>
-<footer class="foot muted">Flight and hotel prices come live from Google and include taxes and fees where shown. Bookings are made with the airline, hotel or booking site, or with Tropira. · Tropira Travel v1.2</footer>
+<footer class="foot muted">Flight and hotel prices come live from Google and include taxes and fees where shown. Bookings are made with the airline, hotel or booking site, or with Tropira. · Tropira Travel v1.3</footer>
 
 <script src="static/vendor/leaflet/leaflet.js"></script>
 <script src="static/config.js"></script>
@@ -229,8 +261,16 @@
 <script src="static/maps.js"></script>
 <script src="static/hotels.js"></script>
 <script src="static/company-ui.js"></script>
+<script src="static/ui.js"></script>
 <script src="static/transfers.js"></script>
 <script src="static/trips.js"></script>
+<script src="static/destination.js"></script>
+<script src="static/calendar.js"></script>
+<script src="static/multicity.js"></script>
+<script src="static/quotes.js"></script>
+<script src="static/customers.js"></script>
+<script src="static/settings.js"></script>
+<script src="static/update.js"></script>
 <script src="static/tabs.js"></script>
 </body>
 </html>

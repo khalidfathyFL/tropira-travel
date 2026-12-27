@@ -18,6 +18,7 @@ import alerts
 import flights_service as fs
 import hotels_service as hs
 import transfers_service as ts
+from agent_api import router as agent_router
 
 ROOT = Path(__file__).parent
 log = logging.getLogger("tropira")
@@ -63,6 +64,7 @@ def _alerts_enabled() -> None:
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+app.include_router(agent_router)
 
 
 def search_params(
@@ -80,6 +82,8 @@ def search_params(
     carry_on_bags: int = Query(0, ge=0, le=1),
     checked_bags: int = Query(0, ge=0, le=2),
     exclude_basic_economy: bool = False,
+    origin_extra: str | None = Query(None, pattern=r"^[A-Za-z]{3}(,[A-Za-z]{3}){0,3}$", description="Nearby origin airports"),
+    destination_extra: str | None = Query(None, pattern=r"^[A-Za-z]{3}(,[A-Za-z]{3}){0,3}$", description="Nearby destination airports"),
 ) -> fs.Search:
     if origin.upper() == destination.upper():
         raise HTTPException(400, "Origin and destination must be different.")
@@ -97,6 +101,8 @@ def search_params(
         origin.upper(), destination.upper(), depart, return_date,
         adults, children, infants_in_seat, infants_on_lap, seat, max_stops, currency.upper(),
         carry_on_bags, checked_bags, exclude_basic_economy,
+        extra_from=tuple(x.upper() for x in origin_extra.split(",")) if origin_extra else (),
+        extra_to=tuple(x.upper() for x in destination_extra.split(",")) if destination_extra else (),
     )
 
 

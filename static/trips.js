@@ -115,6 +115,26 @@ $("#tripsList").addEventListener("click", e => {
 
 $("#chosen").addEventListener("click", e => {
   if (e.target.closest("[data-save-trip]")) saveCurrentTrip();
+  if (e.target.closest("[data-trip-quote]")) quoteCurrentTrip();
 });
+
+// Review step -> quote: one flight item (whole party) and the hotel if one is chosen.
+function quoteCurrentTrip() {
+  const p = state.params, out = state.chosenOut, ret = state.chosenRet;
+  const n = Object.values(pax).reduce((s, x) => s + x, 0);
+  const legLine = f => `${f.legs.map(l => l.flight_number).join(", ")} ${clock(f.departure)}–${clock(f.arrival)}`;
+  const dest = AIRPORTS.find(a => a.code === p.destination)?.city || p.destination;
+  addQuoteItem({ type: "flight",
+    title: `Flights ${p.origin} ${ret ? "⇄" : "→"} ${p.destination} · ${SEATS[p.seat]}`,
+    details: `${niceDate(out.departure)}: ${legLine(out)}${ret ? ` · ${niceDate(ret.departure)}: ${legLine(ret)}` : ""} · ${n} passenger${n > 1 ? "s" : ""}${bagsText(p)}`,
+    cost: (ret || out).price, qty: 1 },
+    { title: `Trip to ${dest}, ${niceDate(p.depart)}`, trip: { params: p } });
+  const h = hotelState.chosen, s = h ? stayFor() : null;
+  if (h && s) {
+    const nights = nightsOf(s);
+    addQuoteItem({ type: "hotel", title: `${h.hotel.name}${h.hotel.stars ? " " + "★".repeat(h.hotel.stars) : ""}`,
+      details: `${niceDate(s.checkIn)} – ${niceDate(s.checkOut)} · ${nights} night${nights > 1 ? "s" : ""}`, cost: h.hotel.price, qty: nights });
+  }
+}
 
 drawTripsCount();

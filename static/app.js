@@ -240,10 +240,19 @@ function readForm() {
     ...pax,
     ...bags,
     ...($("#noBasic").checked ? { exclude_basic_economy: true } : {}),
+    ...nearbyParams(origin, destination),
     seat: $("#seat").value,
     currency: $("#currency").value,
   };
 }
+// Nearby airports: search the alternatives together (e.g. Cairo + Sphinx, Dubai + Sharjah).
+function nearbyParams(origin, destination) {
+  if (!$("#nearby")?.checked) return {};
+  const pick = code => (NEARBY[code] || []).filter(x => x !== origin && x !== destination).slice(0, 3).join(",");
+  const o = pick(origin), d = pick(destination);
+  return { ...(o ? { origin_extra: o } : {}), ...(d ? { destination_extra: d } : {}) };
+}
+
 function writeUrl(p) {
   const q = new URLSearchParams({ from: p.origin, to: p.destination, d: p.depart, a: p.adults, cls: p.seat, cur: p.currency });
   if (p.return_date) q.set("r", p.return_date);
@@ -253,6 +262,7 @@ function writeUrl(p) {
   if (p.carry_on_bags) q.set("cb", p.carry_on_bags);
   if (p.checked_bags) q.set("ck", p.checked_bags);
   if (p.exclude_basic_economy) q.set("nbe", 1);
+  if ($("#nearby")?.checked) q.set("nb", 1);
   history.replaceState(null, "", "?" + q);
 }
 function loadUrl() {
@@ -274,6 +284,7 @@ function loadUrl() {
   bags.carry_on_bags = Math.min(1, +q.get("cb") || 0);
   bags.checked_bags = Math.min(2, +q.get("ck") || 0);
   $("#noBasic").checked = q.get("nbe") === "1";
+  if ($("#nearby")) $("#nearby").checked = q.get("nb") === "1";
   syncTrip(); drawPax(); drawBags();
   return q.has("from") && q.has("to") && q.has("d");
 }
@@ -407,6 +418,12 @@ function render() {
   renderFlex();
   renderInsight();
   renderTrack();
+  if (state.step === "out" && typeof renderDestination === "function") {
+    const p = state.params, city = AIRPORTS.find(a => a.code === p.destination)?.city;
+    const box = $("#destCard");
+    box.dataset.key = [city, p.depart, p.return_date || p.depart, $("#currency").value].join("|");
+    renderDestination(box, city, p.depart, p.return_date || p.depart);
+  } else if (state.step !== "out") $("#destCard").innerHTML = "";
   renderFilters();
   renderTabs();
   renderList();
@@ -485,6 +502,7 @@ function renderFlex() {
       <div class="flex-ctrl">
         <div class="segctl" role="radiogroup" aria-label="Stops">${STOP_OPTS.map(([v, l]) =>
           `<button type="button" role="radio" aria-checked="${flexOpts.stops === v}" data-fstops="${v}">${l}</button>`).join("")}</div>
+        <button type="button" class="btn small-btn" data-fcal>📅 Month view</button>
         <select data-fdays aria-label="Date range">
           ${[3, 7].map(d => `<option value="${d}" ${flexOpts.days === d ? "selected" : ""}>±${d} days</option>`).join("")}
         </select>
@@ -513,6 +531,7 @@ function renderFlex() {
   el.querySelector(".flex-cell.cur")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 $("#flexDates").addEventListener("click", e => {
+  if (e.target.closest("[data-fcal]")) return openPriceCalendar();
   const s = e.target.closest("[data-fstops]");
   if (s) return setFlexStops(s.dataset.fstops);
   const b = e.target.closest(".flex-cell[data-d]:not([disabled])");
@@ -854,6 +873,7 @@ function renderSummary() {
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button type="button" class="btn" data-step="${round ? "ret" : "out"}">Change flights</button>
           <button type="button" class="btn" data-save-trip>★ Save trip</button>
+          ${typeof agent !== "undefined" && agent.enabled ? `<button type="button" class="btn" data-trip-quote>+ Quote</button>` : ""}
           <button type="button" class="btn" data-pdf>${ICON.pdf} Download PDF</button>
           <a class="btn primary" href="${esc(final.booking_url)}" target="_blank" rel="noopener">Book on Google Flights ${ICON.ext}</a>
         </div>
