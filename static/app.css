@@ -574,6 +574,32 @@ body.has-results [data-panel="flights"] .hero + .search { margin: 16px 0 28px; }
 :root[data-theme="dark"] .toast { color: #0b1b33; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+
+/* ================================================================ maps (Leaflet + OpenStreetMap) */
+.tr-map { width: 100%; height: 320px; border-radius: 12px; overflow: hidden; background: var(--surface-2); z-index: 0; }
+.tr-map-hint { margin-top: -6px; }
+.hotel-map { height: 300px; border-radius: 12px; overflow: hidden; margin-bottom: 4px; background: var(--surface-2); z-index: 0; }
+.leaflet-container { font: inherit; }
+/* the app's global "svg { 20px }" icon rule must not shrink Leaflet's drawing layer */
+.leaflet-container svg { width: auto; height: auto; max-width: none; fill: none; flex: initial; }
+.tf .ac-list, .tf .ac-list li { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 14px; color: var(--text); }
+.tf .ac-list small { font-size: 12px; color: var(--muted); }
+.leaflet-popup-content { font-size: 13px; line-height: 1.45; }
+.leaflet-popup-content a { color: var(--accent); font-weight: 600; }
+.route-line { stroke: #0e7aa8; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: .85; fill: none; }
+.map-pin { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 7px;
+  border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); cursor: pointer; }
+.map-pin.pin-a { background: #0e7aa8; }
+.map-pin.pin-b { background: #14244f; cursor: grab; }
+.map-pin.pin-price { background: #fff; color: #14244f; border-color: #0e7aa8; font-weight: 700; }
+.map-pin.pin-price.chosen, .map-pin.pin-price:hover { background: #0e7aa8; color: #fff; }
+.hotel.flash { animation: flash 1.4s ease; }
+@keyframes flash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: none; } }
+#tDestList small { display: block; }
+/* darker map tiles in dark mode */
+:root[data-theme="dark"] .leaflet-tile-pane { filter: brightness(.7) invert(1) contrast(.85) hue-rotate(200deg) saturate(.35); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leaflet-tile-pane { filter: brightness(.7) invert(1) contrast(.85) hue-rotate(200deg) saturate(.35); } }
+
 /* ---------------------------------------------------------------- itinerary PDF (print) */
 .print-only { display: none; }
 @media print {
@@ -585,7 +611,7 @@ body.has-results [data-panel="flights"] .hero + .search { margin: 16px 0 28px; }
   html { background: #fff; }
   body { background: #fff; font-size: 12pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .topbar, .hero, .search, .steps, .foot, #insight, .filters, .tabs, .list-head, #list, .filter-pop,
-  .summary .total, .transfer, #flexDates, #track, #hotels, .no-print, .book-co, .company, .main-tabs, .toast, .row-main .price, .row-main .c-co2, .row-main .chev { display: none !important; }
+  .summary .total, .transfer, #flexDates, #track, #hotels, .no-print, .book-co, .company, .main-tabs, .toast, .leaflet-container, .row-main .price, .row-main .c-co2, .row-main .chev { display: none !important; }
   .wrap { max-width: none; padding: 0; }
   .card { box-shadow: none; border: 0; }
   .summary { padding: 0; }

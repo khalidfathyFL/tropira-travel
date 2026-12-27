@@ -2,9 +2,62 @@
 // Transfers tab: drive distance/time from an airport, vehicle suggestions, and ways to book.
 // Uses helpers from app.js ($, esc, api, setupAutocomplete, codeOf, setAirport, niceDate, AIRPORTS...).
 
-const tState = { loading: false, error: null, data: null, req: 0, coords: null, flight: null, form: null };
+const tState = { loading: false, error: null, data: null, req: 0, coords: null, flight: null, form: null, bias: null, map: null };
 
 setupAutocomplete($("#tAirport"));
+$("#tAirport").addEventListener("blur", () => setTimeout(updateBias, 0));
+async function updateBias() {
+  const code = codeOf($("#tAirport"));
+  const q = airportQuery(code, $("#tAirport").value.trim());
+  if (!q || q.length < 3) return;
+  try {
+    const r = await api("/api/places", { q });
+    const hit = r.places.find(p => p.kind === "airport") || r.places[0];
+    tState.bias = hit ? { lat: hit.lat, lng: hit.lng } : null;
+  } catch { /* search still works without a bias */ }
+}
+
+// ---- "To" field: type-ahead search for hotels, addresses and landmarks
+const PLACE_GLYPH = { hotel: "🏨", airport: "✈", food: "🍽", shop: "🛍", place: "📍" };
+let destItems = [], destActive = 0, destTimer = null, destReq = 0;
+function drawDest() {
+  const list = $("#tDestList");
+  list.innerHTML = destItems.map((p, i) => `<li role="option" aria-selected="${i === destActive}" data-i="${i}">
+    <span class="code">${PLACE_GLYPH[p.kind] || "📍"}</span><span>${esc(p.name)}<small>${esc(p.area)}</small></span></li>`).join("");
+  list.hidden = !destItems.length;
+}
+function pickDest(p) {
+  $("#tDest").value = p.area ? `${p.name}, ${p.area.split(", ").slice(-2).join(", ")}` : p.name;
+  tState.coords = { lat: p.lat, lng: p.lng };
+  destItems = []; drawDest();
+  runTransfer();
+}
+$("#tDest").addEventListener("input", () => {
+  tState.coords = null;
+  clearTimeout(destTimer);
+  const q = $("#tDest").value.trim();
+  if (q.length < 3) { destItems = []; drawDest(); return; }
+  destTimer = setTimeout(async () => {
+    const id = ++destReq;
+    try {
+      const r = await api("/api/places", { q, ...(tState.bias ? { near_lat: tState.bias.lat, near_lng: tState.bias.lng } : {}) });
+      if (id !== destReq) return;
+      destItems = r.places; destActive = 0; drawDest();
+    } catch { destItems = []; drawDest(); }
+  }, 350);
+});
+$("#tDest").addEventListener("keydown", e => {
+  if ($("#tDestList").hidden) return;
+  if (e.key === "ArrowDown") { destActive = (destActive + 1) % destItems.length; drawDest(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { destActive = (destActive - 1 + destItems.length) % destItems.length; drawDest(); e.preventDefault(); }
+  else if (e.key === "Enter") { pickDest(destItems[destActive]); e.preventDefault(); }
+  else if (e.key === "Escape") { destItems = []; drawDest(); }
+});
+$("#tDestList").addEventListener("mousedown", e => {
+  const li = e.target.closest("li");
+  if (li) { pickDest(destItems[+li.dataset.i]); e.preventDefault(); }
+});
+$("#tDest").addEventListener("blur", () => setTimeout(() => { destItems = []; drawDest(); }, 150));
 $("#tDate").value = addDays(today(), 14);
 $("#tDate").min = today();
 
@@ -26,7 +79,6 @@ function prefillTransfer({ code, dest, lat, lng, date, time, pax, bags, flight }
   tState.flight = flight || null;
   if (code && dest) runTransfer();
 }
-$("#tDest").addEventListener("input", () => { tState.coords = null; });
 
 $("#transferForm").addEventListener("submit", e => { e.preventDefault(); runTransfer(); });
 
@@ -73,15 +125,9 @@ function transferRequestText() {
   ].join("\n");
 }
 
-function mapEmbed(a, b) {
-  const pad = 0.02;
-  const bbox = [Math.min(a.lng, b.lng) - pad, Math.min(a.lat, b.lat) - pad, Math.max(a.lng, b.lng) + pad, Math.max(a.lat, b.lat) + pad]
-    .map(n => n.toFixed(5)).join(",");
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${b.lat.toFixed(5)},${b.lng.toFixed(5)}`;
-}
-
 function renderTransfer() {
   const el = $("#transferResult");
+  if (tState.map) { tState.map.remove(); tState.map = null; }
   if (tState.loading) {
     el.innerHTML = `<div class="card tr-card"><div class="tr-loading"><span class="spinner"></span> Finding the route…</div></div>`;
     return;
@@ -128,7 +174,8 @@ function renderTransfer() {
         <span class="muted small">Suggested for ${f.pax} ${f.pax === 1 ? "person" : "people"} and ${f.bags} bag${f.bags === 1 ? "" : "s"}:</span>
         ${d.vehicles.map((v, i) => `<span class="veh ${i === 0 ? "best" : ""}"><b>${esc(v.type)}</b> · ${esc(v.note)}</span>`).join("")}
       </div>
-      <iframe class="tr-map" width="100%" height="260" title="Map of the destination" src="${esc(mapEmbed(d.from, d.to))}"></iframe>
+      <div class="tr-map" id="trMap" role="region" aria-label="Route map"></div>
+      <div class="muted small tr-map-hint">Drag the <b>B</b> pin or click the map to set the exact drop-off point.</div>
     </div>
     <h2 class="section-label">Ways to book</h2>
     <div class="providers">
@@ -141,7 +188,33 @@ function renderTransfer() {
         </div>
       </div>`).join("")}
     </div>`;
+  drawTransferMap();
 }
+// Live route map: A = airport, B = drop-off (draggable). Dropping B re-plans with the new point.
+function drawTransferMap() {
+  const d = tState.data, box = $("#trMap");
+  if (!d || !box || typeof L === "undefined") return;
+  const map = makeMap(box);
+  tState.map = map;
+  const line = L.polyline(d.line, { className: "route-line" }).addTo(map);
+  L.marker([d.from.lat, d.from.lng], { icon: pinIcon("A", "pin-a"), keyboard: false })
+    .bindPopup(`<b>${esc(d.from.name)}</b><br><a href="${directionsUrl(d.from.lat, d.from.lng)}" target="_blank" rel="noopener">Directions</a>`).addTo(map);
+  const b = L.marker([d.to.lat, d.to.lng], { icon: pinIcon("B", "pin-b"), draggable: true, autoPan: true })
+    .bindPopup(`<b>${esc(tState.form.destination)}</b><br><a href="${directionsUrl(d.to.lat, d.to.lng)}" target="_blank" rel="noopener">Directions</a>`).addTo(map);
+  fitTo(map, [[d.from.lat, d.from.lng], [d.to.lat, d.to.lng], ...d.line]);
+  const moveTo = async (lat, lng) => {
+    try {
+      const place = await api("/api/reverse", { lat: lat.toFixed(6), lng: lng.toFixed(6) });
+      $("#tDest").value = place.area ? `${place.name}, ${place.area.split(", ").slice(-2).join(", ")}` : place.name;
+    } catch { $("#tDest").value = `${lat.toFixed(5)}, ${lng.toFixed(5)}`; }
+    tState.coords = { lat, lng };
+    runTransfer();
+  };
+  b.on("dragend", () => { const p = b.getLatLng(); moveTo(p.lat, p.lng); });
+  map.on("click", ev => { b.setLatLng(ev.latlng); moveTo(ev.latlng.lat, ev.latlng.lng); });
+  void line;
+}
+
 $("#transferResult").addEventListener("click", e => {
   const b = e.target.closest("[data-tcopy]");
   if (!b) return;

@@ -13,6 +13,8 @@ const hotelState = {
   details: {},        // key -> {loading} | {error} | detail
   chosen: null,       // {hotel, detail}
   tabStay: null,      // stay searched in the Hotels tab
+  showMap: true,      // map of the hotels on the current page
+  mapInst: null,
 };
 const hotelTabMode = () => activeTab === "hotels";
 
@@ -149,6 +151,7 @@ async function loadHotelDetail(h) {
 }
 
 function renderHotels() {
+  if (hotelState.mapInst) { hotelState.mapInst.remove(); hotelState.mapInst = null; }
   const tab = hotelTabMode();
   const el = tab ? $("#hotelsTab") : $("#hotels");
   const s = tab ? hotelState.tabStay : state.step === "done" ? stayFor() : null;
@@ -180,6 +183,7 @@ function renderHotels() {
           `<option value="${v}" ${hotelState.minRating === v ? "selected" : ""}>${l}</option>`).join("")}
       </select></label>
       <label class="check"><input type="checkbox" data-h="free" ${hotelState.freeCancel ? "checked" : ""}> Free cancellation</label>
+      <label class="check map-toggle"><input type="checkbox" data-h="map" ${hotelState.showMap ? "checked" : ""}> Show map</label>
     </div>`;
 
   if (nights < 1) {
@@ -199,11 +203,36 @@ function renderHotels() {
     const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
     if (hotelState.page > pages) hotelState.page = pages;
     const start = (hotelState.page - 1) * PER_PAGE;
-    body = all.slice(start, start + PER_PAGE).map(h => hotelCard(h, nights, cheapest)).join("")
+    body = (hotelState.showMap ? `<div class="hotel-map" id="${tab ? "hotelMapTab" : "hotelMapTrip"}" role="region" aria-label="Map of these hotels"></div>` : "")
+      + all.slice(start, start + PER_PAGE).map(h => hotelCard(h, nights, cheapest)).join("")
       + pagerHTML(all.length, hotelState.data.next_batch != null);
   }
   el.innerHTML = `<section class="card hotels">${head}<div class="hotel-list">${body}</div>
     <div class="muted small hotels-note">Hotel prices are per night from Google Hotels and may exclude local taxes. Booking happens on the hotel or travel site.</div></section>`;
+  drawHotelMap(tab);
+}
+
+// Price pins for the hotels on this page; clicking one highlights its card.
+function drawHotelMap(tab) {
+  const box = $(tab ? "#hotelMapTab" : "#hotelMapTrip");
+  if (!box || typeof L === "undefined" || !hotelState.data) return;
+  const start = (hotelState.page - 1) * PER_PAGE;
+  const shown = hotelState.data.hotels.slice(start, start + PER_PAGE).filter(h => h.lat && h.lng);
+  if (!shown.length) { box.remove(); return; }
+  const map = makeMap(box);
+  hotelState.mapInst = map;
+  shown.forEach(h => {
+    const chosen = hotelState.chosen?.hotel.key === h.key;
+    L.marker([h.lat, h.lng], { icon: pinIcon(money(h.price, true), "pin-price" + (chosen ? " chosen" : "")), riseOnHover: true })
+      .bindPopup(`<b>${esc(h.name)}</b><br>${h.stars ? "★".repeat(h.stars) + " · " : ""}${h.rating ? h.rating.toFixed(1) + " rating · " : ""}${money(h.price)}/night<br>
+        <a href="${directionsUrl(h.lat, h.lng)}" target="_blank" rel="noopener">Directions</a>`)
+      .on("click", () => {
+        const card = document.querySelector(`.hotel[data-key="${CSS.escape(h.key)}"]`);
+        if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 1400); }
+      })
+      .addTo(map);
+  });
+  fitTo(map, shown.map(h => [h.lat, h.lng]), 15);
 }
 
 function hotelCard(h, nights, cheapest) {
@@ -304,6 +333,7 @@ function onHotelsChange(e) {
   if (k === "sort") hotelState.sort = e.target.value;
   else if (k === "rating") hotelState.minRating = e.target.value;
   else if (k === "free") hotelState.freeCancel = e.target.checked;
+  else if (k === "map") { hotelState.showMap = e.target.checked; return renderHotels(); }
   else if (k === "nights") { hotelState.nights = +e.target.value; hotelState.chosen = null; renderSummary(); }
   else return;
   loadHotels();

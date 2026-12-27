@@ -275,3 +275,19 @@ def transfer(
 ):
     """Driving distance and time from an airport to a destination, plus vehicle suggestions."""
     return _run(ts.plan, airport, destination, dest_lat, dest_lng, passengers, bags)
+
+
+@app.get("/api/places")
+def place_search(
+    q: str = Query(..., min_length=3, max_length=120),
+    near_lat: float | None = Query(None, ge=-90, le=90),
+    near_lng: float | None = Query(None, ge=-180, le=180),
+):
+    """Type-ahead search for hotels, addresses and landmarks (OpenStreetMap / Photon)."""
+    return {"places": _run(ts.places, q, near_lat, near_lng)}
+
+
+@app.get("/api/reverse")
+def place_at(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180)):
+    """The place name at a map point."""
+    return _run(ts.reverse, lat, lng)

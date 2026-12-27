@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tropira Travel</title>
 <link rel="icon" href="static/logo-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="static/app.css">
 </head>
 <body>
@@ -186,7 +187,7 @@
     <form id="transferForm" class="card tool-form" autocomplete="off">
       <label class="tf"><span>From airport</span>
         <span class="field ac tf-ac"><input id="tAirport" placeholder="e.g. Dubai (DXB)" required><ul class="ac-list" role="listbox" hidden></ul></span></label>
-      <label class="tf tf-wide"><span>To</span><input id="tDest" placeholder="Hotel name or address, e.g. Hyatt Regency Dubai" required></label>
+      <label class="tf tf-wide"><span>To</span><span class="field ac tf-ac"><input id="tDest" placeholder="Search a hotel, address or landmark" required autocomplete="off"><ul class="ac-list" id="tDestList" role="listbox" hidden></ul></span></label>
       <label class="tf"><span>Pickup date</span><input id="tDate" type="date" required></label>
       <label class="tf tf-sm"><span>Time</span><input id="tTime" type="time" value="12:00"></label>
       <label class="tf tf-sm"><span>People</span><input id="tPax" type="number" min="1" max="30" value="2"></label>
@@ -218,12 +219,14 @@
 <div id="printStamp" class="print-only"></div>
 <div id="printCompany" class="print-only print-company"></div>
 <section id="company" class="company" aria-label="About Tropira Travel"></section>
-<footer class="foot muted">Flight and hotel prices come live from Google and include taxes and fees where shown. Bookings are made with the airline, hotel or booking site, or with Tropira. · Tropira Travel v1.1</footer>
+<footer class="foot muted">Flight and hotel prices come live from Google and include taxes and fees where shown. Bookings are made with the airline, hotel or booking site, or with Tropira. · Tropira Travel v1.2</footer>
 
+<script src="static/vendor/leaflet/leaflet.js"></script>
 <script src="static/config.js"></script>
 <script src="static/company.js"></script>
 <script src="static/airports.js"></script>
 <script src="static/app.js"></script>
+<script src="static/maps.js"></script>
 <script src="static/hotels.js"></script>
 <script src="static/company-ui.js"></script>
 <script src="static/transfers.js"></script>

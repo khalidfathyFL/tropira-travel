@@ -13,9 +13,10 @@ import time
 import urllib.parse
 import urllib.request
 
-USER_AGENT = "TropiraTravel/1.1 (reservation@tropiraeg.com)"
+USER_AGENT = "TropiraTravel/1.2 (reservation@tropiraeg.com)"
 _geo_cache: dict[str, tuple[float, float, str] | None] = {}
 _route_cache: dict[tuple, dict] = {}
+_place_cache: dict[tuple, list] = {}
 _geo_lock = threading.Lock()
 
 
@@ -73,17 +74,61 @@ def route(a: tuple[float, float], b: tuple[float, float]) -> dict:
     if key in _route_cache:
         return _route_cache[key]
     try:
-        url = f"https://router.project-osrm.org/route/v1/driving/{a[1]},{a[0]};{b[1]},{b[0]}?overview=false"
+        url = (f"https://router.project-osrm.org/route/v1/driving/{a[1]},{a[0]};{b[1]},{b[0]}"
+               "?overview=simplified&geometries=geojson")
         data = _get_json(url)
         r = data["routes"][0]
-        result = {"km": round(r["distance"] / 1000, 1), "minutes": round(r["duration"] / 60), "estimated": False}
+        line = [[round(lat, 5), round(lng, 5)] for lng, lat in r["geometry"]["coordinates"]]
+        result = {"km": round(r["distance"] / 1000, 1), "minutes": round(r["duration"] / 60), "estimated": False, "line": line}
     except Exception:
         km = _haversine_km(a, b) * 1.3  # typical road detour factor
-        result = {"km": round(km, 1), "minutes": round(km / 45 * 60), "estimated": True}
+        result = {"km": round(km, 1), "minutes": round(km / 45 * 60), "estimated": True, "line": [[a[0], a[1]], [b[0], b[1]]]}
     if len(_route_cache) > 500:
         _route_cache.clear()
     _route_cache[key] = result
     return result
+
+
+PHOTON = "https://photon.komoot.io"
+PLACE_ICONS = {"hotel": "hotel", "hostel": "hotel", "guest_house": "hotel", "apartment": "hotel", "motel": "hotel",
+               "aerodrome": "airport", "restaurant": "food", "cafe": "food", "mall": "shop", "supermarket": "shop"}
+
+
+def _place(feature: dict) -> dict | None:
+    p, coords = feature.get("properties", {}), feature.get("geometry", {}).get("coordinates")
+    if not coords:
+        return None
+    name = p.get("name") or " ".join(x for x in (p.get("housenumber"), p.get("street")) if x)
+    if not name:
+        return None
+    area = ", ".join(dict.fromkeys(x for x in (p.get("street") if p.get("name") else None, p.get("district"),
+                                                p.get("city") or p.get("county"), p.get("country")) if x))
+    return {"name": name, "area": area, "kind": PLACE_ICONS.get(p.get("osm_value"), "place"),
+            "lat": round(coords[1], 6), "lng": round(coords[0], 6)}
+
+
+def places(query: str, near_lat: float | None = None, near_lng: float | None = None) -> list[dict]:
+    """Type-ahead place search (Photon, OpenStreetMap). Results near the airport rank first."""
+    key = (query.strip().lower(), round(near_lat or 0, 2), round(near_lng or 0, 2))
+    if key in _place_cache:
+        return _place_cache[key]
+    params = {"q": query, "limit": 7, "lang": "en"}
+    if near_lat is not None and near_lng is not None:
+        params.update(lat=near_lat, lon=near_lng)
+    data = _get_json(f"{PHOTON}/api/?" + urllib.parse.urlencode(params), timeout=8)
+    found = [x for x in (_place(f) for f in data.get("features", [])) if x]
+    if len(_place_cache) > 1000:
+        _place_cache.clear()
+    _place_cache[key] = found
+    return found
+
+
+def reverse(lat: float, lng: float) -> dict:
+    """Name of the place at a map point (for a dropped or dragged pin)."""
+    data = _get_json(f"{PHOTON}/reverse?" + urllib.parse.urlencode({"lat": lat, "lon": lng, "lang": "en"}), timeout=8)
+    feats = data.get("features") or []
+    place = _place(feats[0]) if feats else None
+    return place or {"name": f"{lat:.5f}, {lng:.5f}", "area": "", "kind": "place", "lat": lat, "lng": lng}
 
 
 def vehicles(passengers: int, bags: int) -> list[dict]:
